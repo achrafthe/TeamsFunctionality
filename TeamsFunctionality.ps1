@@ -274,7 +274,7 @@ function Set-TeamsTheme {
             $control.ForeColor=[Drawing.Color]::White
             if($control.Text -match 'Cancel|Clear'){$control.BackColor=$p.Danger}
             elseif($control.Text -match 'Assign|Apply|Scan 00|Select All|Add Target'){$control.BackColor=$p.Accent2}
-            elseif($control.Text -match 'Export|Connect|Fetch|Load|Refresh|Custom|Open|Copy'){$control.BackColor=$p.Accent}
+            elseif($control.Text -match 'Export|Connect|Fetch|Load|Refresh|Recheck|Custom|Open|Copy'){$control.BackColor=$p.Accent}
             else{$control.BackColor=$p.Surface;$control.ForeColor=$p.Text}
         }
         elseif($control -is [Windows.Forms.CheckBox] -or $control -is [Windows.Forms.RadioButton]){
@@ -533,6 +533,56 @@ function Scan-PhoneNumberRange {
         else {Set-Status "Scan complete."; $script:ScanProgressLabel.Text="Scan complete."; Write-Log "Scan complete. Total: $($script:ScanResults.Count)"}
     }
 }
+function Recheck-UnverifiedNumbers {
+    if(-not (Require-TeamsConnection)){return}
+    $pending=@($script:ScanResults | Where-Object {$_.State -notin @("Available","Assigned")})
+    if($pending.Count -eq 0){
+        Show-Message "There are no unverified numbers to recheck." "Recheck Numbers"
+        return
+    }
+
+    $script:RecheckScanButton.Enabled=$false
+    $script:ScanProgress.Visible=$true
+    $script:ScanProgress.Minimum=0
+    $script:ScanProgress.Maximum=$pending.Count
+    $script:ScanProgress.Value=0
+    $updated=0
+    $stillUnverified=0
+    try {
+        for($i=0;$i -lt $pending.Count;$i++){
+            [Windows.Forms.Application]::DoEvents()
+            if($script:ScanCancelled){break}
+            $item=$pending[$i]
+            $script:ScanProgress.Value=$i+1
+            $script:ScanProgressLabel.Text="Rechecking $($item.Number) ($($i+1) of $($pending.Count))"
+            Set-Status "Rechecking $($item.Number)..."
+
+            $assignment=$null
+            # Retry transient empty responses once; never assume an empty response means available.
+            for($attempt=1;$attempt -le 2;$attempt++){
+                $assignment=Get-PhoneNumberAssignment $item.Number
+                if($assignment){break}
+                if($attempt -lt 2){Start-Sleep -Milliseconds 700}
+            }
+
+            $state=Get-PhoneNumberState $assignment
+            $item.State=$state.State
+            $item.Owner=$state.Owner
+            $item.Details=$state.Details
+            if($state.State -eq "Available"){$updated++;Write-Log "$($item.Number) confirmed Unassigned on recheck."}
+            elseif($state.State -eq "Assigned"){Write-Log "$($item.Number) is assigned on recheck." "WARN"}
+            else{$stillUnverified++;Write-Log "$($item.Number) remains unverified after retry." "WARN"}
+        }
+    } finally {
+        $script:ScanProgress.Visible=$false
+        $script:RecheckScanButton.Enabled=$true
+        Refresh-ScanGrid
+        $script:ScanProgressLabel.Text="Recheck complete: $updated confirmed available; $stillUnverified still unverified."
+        Set-Status "Recheck complete."
+    }
+    Show-Message ("Recheck completed." + [Environment]::NewLine + [Environment]::NewLine + "Newly confirmed available: $updated" + [Environment]::NewLine + "Still unverified: $stillUnverified" + [Environment]::NewLine + [Environment]::NewLine + "Numbers are only marked available when Teams explicitly returns Unassigned.") "Recheck Results"
+}
+
 function Export-ScanResults {
     if($script:ScanResults.Count -eq 0){Show-Message "There are no scan results to export.";return}
     $dialog=New-Object Windows.Forms.SaveFileDialog
@@ -956,6 +1006,7 @@ $script:ScanTotalLabel=New-Label "Total: 0" 15 365 120 24 $true;$resultsGroup.Co
 $script:ScanAssignedLabel=New-Label "Assigned: 0" 145 365 140 24 $true;$script:ScanAssignedLabel.ForeColor=$script:C.Red;$resultsGroup.Controls.Add($script:ScanAssignedLabel)
 $script:ScanAvailableLabel=New-Label "Available: 0" 295 365 150 24 $true;$script:ScanAvailableLabel.ForeColor=$script:C.Green;$resultsGroup.Controls.Add($script:ScanAvailableLabel)
 $script:ScanOtherLabel=New-Label "Other / Unverified: 0" 455 365 220 24 $true;$script:ScanOtherLabel.ForeColor=$script:C.Orange;$resultsGroup.Controls.Add($script:ScanOtherLabel)
+$script:RecheckScanButton=New-Button "Recheck Unverified" 560 360 160 32;$resultsGroup.Controls.Add($script:RecheckScanButton)
 $script:ExportScanButton=New-Button "Export Results" 735 360 145 32;$resultsGroup.Controls.Add($script:ExportScanButton)
 $script:ClearScanButton=New-Button "Clear Results" 895 360 145 32 ([Drawing.Color]::FromArgb(105,115,125));$resultsGroup.Controls.Add($script:ClearScanButton)
 $script:ScanProgress=New-Object Windows.Forms.ProgressBar
@@ -1101,6 +1152,7 @@ $script:ScanCustomButton.Add_Click({
 })
 $script:CancelScanButton.Add_Click({$script:ScanCancelled=$true;Set-Status "Cancelling scan..."})
 $script:ShowAllNumbersCheck.Add_CheckedChanged({Refresh-ScanGrid})
+$script:RecheckScanButton.Add_Click({Recheck-UnverifiedNumbers})
 $script:ExportScanButton.Add_Click({Export-ScanResults})
 $script:ClearScanButton.Add_Click({
     $script:ScanResults.Clear();$script:ScanGrid.Rows.Clear();Update-ScanSummary
