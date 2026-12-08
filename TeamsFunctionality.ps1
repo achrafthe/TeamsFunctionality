@@ -1123,9 +1123,29 @@ $script:QueueList.Add_KeyDown({
 $script:ScanGrid.Add_CellDoubleClick({
     param($sender,$eventArgs)
     if($eventArgs.RowIndex -lt 0){return}
-    $row=$script:ScanGrid.Rows[$eventArgs.RowIndex];$number=[string]$row.Cells["Number"].Value;$state=[string]$row.Cells["State"].Value
-    if($state -ne "Available"){Show-Message "Only numbers marked Available can be selected." "Number Not Available" "Warning";return}
-    $script:PhoneNumberBox.Text=$number;$tabs.SelectedTab=$provisionTab;Write-Log "Selected available number $number for assignment."
+    $row=$script:ScanGrid.Rows[$eventArgs.RowIndex]
+    $number=[string]$row.Cells["Number"].Value
+    $state=[string]$row.Cells["State"].Value
+
+    if($state -eq "Assigned"){
+        Show-Message "This number is already assigned and cannot be selected." "Number Already Assigned" "Warning"
+        return
+    }
+
+    # Unverified rows may be selected, but the assignment workflow performs
+    # a fresh Teams check and will still block the operation unless Unassigned
+    # and a supported number type are explicitly returned.
+    $script:PhoneNumberBox.Text=$number
+    $tabs.SelectedTab=$provisionTab
+
+    if($state -eq "Available"){
+        Write-Log "Selected available number $number for assignment."
+        Set-Status "Selected $number (Available)."
+    } else {
+        Write-Log "Selected $number for a fresh availability check (scanner status: $state)." "WARN"
+        Set-Status "Selected $number - availability will be rechecked before assignment."
+        Show-Message "Teams did not return a clear assignment record during the scan. The number has been selected, but it is not marked as available. When you assign it, the script will check Teams again and will stop if availability cannot be confirmed." "Number Selected - Verification Required" "Information"
+    }
 })
 
 # Call Queue standalone controls
