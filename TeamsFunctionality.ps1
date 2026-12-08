@@ -1175,6 +1175,100 @@ $script:ScanGrid.Height=$resultsGroup.ClientSize.Height-135
 $script:ScanProgress.Top=$resultsGroup.ClientSize.Height-60
 $script:ScanProgressLabel.Top=$resultsGroup.ClientSize.Height-35
 
+# =====================================================================
+# COMPACT RESPONSIVE DASHBOARD LAYOUT
+# Keep every existing control and workflow; only reorganize presentation.
+$form.WindowState=[Windows.Forms.FormWindowState]::Maximized
+$form.MinimumSize=[Drawing.Size]::new(1100,700)
+$provisionTab.AutoScroll=$false;$scannerTab.AutoScroll=$false;$queueTab.AutoScroll=$false
+
+# User Provisioning: compact vertical workflow.
+$refGroup.Location=[Drawing.Point]::new(12,8);$refGroup.Size=[Drawing.Size]::new(1100,78)
+$targetGroup.Location=[Drawing.Point]::new(12,94);$targetGroup.Size=[Drawing.Size]::new(1100,130)
+$policyGroup.Location=[Drawing.Point]::new(12,232);$policyGroup.Size=[Drawing.Size]::new(1100,220)
+$phoneGroup.Location=[Drawing.Point]::new(12,460);$phoneGroup.Size=[Drawing.Size]::new(1100,92)
+$logGroup.Location=[Drawing.Point]::new(12,560);$logGroup.Size=[Drawing.Size]::new(1100,105)
+$script:ReferenceInfoLabel.Width=1060;$script:ReferenceInfoLabel.Top=61
+$script:ReferenceUserBox.Width=430;$script:FetchReferenceButton.Left=580
+$script:TargetUserBox.Width=430;$script:FetchTargetButton.Left=580;$script:RefreshTargetConfigButton.Left=725
+$script:TargetInfoLabel.Top=65;$script:TargetInfoLabel.Width=1060
+$script:TargetConfigBox.Location=[Drawing.Point]::new(18,91);$script:TargetConfigBox.Size=[Drawing.Size]::new(1060,32)
+$script:TargetConfigBox.ScrollBars=[Windows.Forms.ScrollBars]::Horizontal
+foreach($control in $policyGroup.Controls){
+    if($control -is [Windows.Forms.Label] -and $control.Top -lt 200){
+        $row=[Math]::Round(($control.Top-32)/53);$control.Top=29+($row*39);$control.Width=205
+    } elseif($control -is [Windows.Forms.ComboBox]){
+        $row=[Math]::Round(($control.Top-29)/53);$control.Top=26+($row*39);$control.Width=300
+    }
+}
+$script:EnterpriseVoiceCheck.Location=[Drawing.Point]::new(20,151)
+$script:ApplyPoliciesButton.Location=[Drawing.Point]::new(20,178);$script:ApplyAllButton.Location=[Drawing.Point]::new(235,178)
+$script:IncludePhoneCheck.Location=[Drawing.Point]::new(455,183);$script:IncludeQueuesCheck.Location=[Drawing.Point]::new(665,183)
+$script:PhoneNumberBox.Width=270;$script:AssignNumberButton.Left=680;$script:OpenScannerButton.Left=845
+$script:ReferencePhoneLabel.Top=68
+$script:LogBox.Location=[Drawing.Point]::new(12,23);$script:LogBox.Size=[Drawing.Size]::new(1070,72)
+$script:LogBox.Anchor=[Windows.Forms.AnchorStyles]::Top -bor [Windows.Forms.AnchorStyles]::Bottom -bor [Windows.Forms.AnchorStyles]::Left -bor [Windows.Forms.AnchorStyles]::Right
+foreach($group in @($refGroup,$targetGroup,$policyGroup,$phoneGroup,$logGroup)){
+    $group.Anchor=[Windows.Forms.AnchorStyles]::Top -bor [Windows.Forms.AnchorStyles]::Left -bor [Windows.Forms.AnchorStyles]::Right
+}
+$script:TargetConfigBox.Anchor=[Windows.Forms.AnchorStyles]::Top -bor [Windows.Forms.AnchorStyles]::Left -bor [Windows.Forms.AnchorStyles]::Right
+
+# Scanner: compact top controls, expanded results panel.
+$scannerInfo.Location=[Drawing.Point]::new(15,8);$scannerInfo.Height=24
+$scannerRefGroup.Location=[Drawing.Point]::new(12,36);$scannerRefGroup.Size=[Drawing.Size]::new(1100,88)
+$scanOptions.Location=[Drawing.Point]::new(12,132);$scanOptions.Size=[Drawing.Size]::new(1100,125)
+$resultsGroup.Location=[Drawing.Point]::new(12,265);$resultsGroup.Size=[Drawing.Size]::new(1100,430)
+$script:ScanGrid.Location=[Drawing.Point]::new(12,25);$script:ScanGrid.Size=[Drawing.Size]::new(1070,300)
+$script:ScanTotalLabel.Top=335;$script:ScanAssignedLabel.Top=335;$script:ScanAvailableLabel.Top=335;$script:ScanOtherLabel.Top=335
+$script:RecheckScanButton.Top=330;$script:ExportScanButton.Top=330;$script:ClearScanButton.Top=330
+$script:ScanProgress.Top=372;$script:ScanProgressLabel.Top=397
+foreach($control in @($scannerInfo,$scannerRefGroup,$scanOptions)){
+    $control.Anchor=[Windows.Forms.AnchorStyles]::Top -bor [Windows.Forms.AnchorStyles]::Left -bor [Windows.Forms.AnchorStyles]::Right
+}
+$resultsGroup.Anchor=[Windows.Forms.AnchorStyles]::Top -bor [Windows.Forms.AnchorStyles]::Bottom -bor [Windows.Forms.AnchorStyles]::Left -bor [Windows.Forms.AnchorStyles]::Right
+$script:ScanGrid.Anchor=[Windows.Forms.AnchorStyles]::Top -bor [Windows.Forms.AnchorStyles]::Bottom -bor [Windows.Forms.AnchorStyles]::Left -bor [Windows.Forms.AnchorStyles]::Right
+foreach($control in @($script:ScanTotalLabel,$script:ScanAssignedLabel,$script:ScanAvailableLabel,$script:ScanOtherLabel,$script:ScanProgressLabel)){
+    $control.Anchor=[Windows.Forms.AnchorStyles]::Bottom -bor [Windows.Forms.AnchorStyles]::Left
+}
+foreach($control in @($script:RecheckScanButton,$script:ExportScanButton,$script:ClearScanButton)){
+    $control.Anchor=[Windows.Forms.AnchorStyles]::Bottom -bor [Windows.Forms.AnchorStyles]::Right
+}
+$script:ScanProgress.Anchor=[Windows.Forms.AnchorStyles]::Bottom -bor [Windows.Forms.AnchorStyles]::Left -bor [Windows.Forms.AnchorStyles]::Right
+$script:ShowAllNumbersCheck.Anchor=[Windows.Forms.AnchorStyles]::Top -bor [Windows.Forms.AnchorStyles]::Right
+
+# Call Queues: list expands to fill the tab; controls remain accessible.
+$queueTop.Location=[Drawing.Point]::new(12,10);$queueTop.Size=[Drawing.Size]::new(1100,95)
+$queueListGroup.Location=[Drawing.Point]::new(12,115);$queueListGroup.Size=[Drawing.Size]::new(1100,570)
+$script:QueueList.Location=[Drawing.Point]::new(18,65);$script:QueueList.Size=[Drawing.Size]::new(1060,425)
+$script:SelectAllQueuesButton.Location=[Drawing.Point]::new(18,505);$script:ClearQueueSelectionButton.Location=[Drawing.Point]::new(150,505)
+$queueTop.Anchor=[Windows.Forms.AnchorStyles]::Top -bor [Windows.Forms.AnchorStyles]::Left -bor [Windows.Forms.AnchorStyles]::Right
+$queueListGroup.Anchor=[Windows.Forms.AnchorStyles]::Top -bor [Windows.Forms.AnchorStyles]::Bottom -bor [Windows.Forms.AnchorStyles]::Left -bor [Windows.Forms.AnchorStyles]::Right
+$script:QueueList.Anchor=[Windows.Forms.AnchorStyles]::Top -bor [Windows.Forms.AnchorStyles]::Bottom -bor [Windows.Forms.AnchorStyles]::Left -bor [Windows.Forms.AnchorStyles]::Right
+$script:SelectAllQueuesButton.Anchor=[Windows.Forms.AnchorStyles]::Bottom -bor [Windows.Forms.AnchorStyles]::Left
+$script:ClearQueueSelectionButton.Anchor=[Windows.Forms.AnchorStyles]::Bottom -bor [Windows.Forms.AnchorStyles]::Left
+
+# Recalculate widths/heights whenever the user changes tabs or resizes the window.
+$script:ResponsiveLayoutHandler={
+    $w=$tabs.SelectedTab.ClientSize.Width
+    if($w -lt 100){return}
+    foreach($g in @($refGroup,$targetGroup,$policyGroup,$phoneGroup,$logGroup,$scannerRefGroup,$scanOptions,$resultsGroup,$queueTop,$queueListGroup)){
+        if($g){$g.Width=[Math]::Max(600,$w-30)}
+    }
+    $script:TargetConfigBox.Width=[Math]::Max(500,$targetGroup.ClientSize.Width-40)
+    $script:LogBox.Width=[Math]::Max(500,$logGroup.ClientSize.Width-30)
+    $script:ScanGrid.Width=[Math]::Max(500,$resultsGroup.ClientSize.Width-30)
+    $script:ScanGrid.Height=[Math]::Max(180,$resultsGroup.ClientSize.Height-125)
+    $script:ScanProgress.Width=[Math]::Max(400,$resultsGroup.ClientSize.Width-45)
+    $script:ExportScanButton.Left=$resultsGroup.ClientSize.Width-260
+    $script:ClearScanButton.Left=$resultsGroup.ClientSize.Width-135
+    $script:RecheckScanButton.Left=$resultsGroup.ClientSize.Width-400
+    $script:QueueList.Width=[Math]::Max(500,$queueListGroup.ClientSize.Width-40)
+    $script:QueueList.Height=[Math]::Max(180,$queueListGroup.ClientSize.Height-145)
+    $script:QueueSearchBox.Width=[Math]::Max(300,$queueListGroup.ClientSize.Width-120)
+}
+$tabs.Add_SelectedIndexChanged({& $script:ResponsiveLayoutHandler})
+$form.Add_Resize({if($script:ResponsiveLayoutHandler){& $script:ResponsiveLayoutHandler}})
+
 # EVENT HANDLERS
 # =====================================================================
 
