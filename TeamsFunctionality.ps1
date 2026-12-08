@@ -400,7 +400,10 @@ function Apply-UserPolicies {
     $success=0; $failed=0
     foreach($d in $script:PolicyDefinitions) {
         $policyName=$script:PolicyControls[$d.Key].Text.Trim()
-        if([string]::IsNullOrWhiteSpace($policyName)){continue}
+        if([string]::IsNullOrWhiteSpace($policyName)){
+            $policyName="Global"
+            Write-Log "$($d.Label) is empty; applying Global policy."
+        }
         try {
             if(-not (Get-Command -Name $d.Grant -ErrorAction SilentlyContinue)){throw "Cmdlet $($d.Grant) is not available."}
             if($policyName -eq "Global"){& $d.Grant -Identity $Identity -PolicyName $null -ErrorAction Stop}
@@ -503,36 +506,36 @@ function Refresh-ScanGrid {
     Update-ScanSummary
 }
 function Scan-PhoneNumberRange {
-    param([string]$BaseNumber,[int]$StartSuffix=0,[int]$EndSuffix=99)
+    param([string]$BaseNumber,[long]$StartSuffix=0,[long]$EndSuffix=99)
     if(-not (Require-TeamsConnection)){return}
-    if([string]::IsNullOrWhiteSpace($BaseNumber)){Show-Message "Enter a base number first." "Missing Number" "Warning";return}
-    if($StartSuffix -lt 0 -or $EndSuffix -gt 99 -or $StartSuffix -gt $EndSuffix){Show-Message "Suffix values must be between 00 and 99." "Invalid Range" "Warning";return}
-    $script:ScanCancelled=$false; $script:ScanResults.Clear(); $script:ScanGrid.Rows.Clear()
+    $prefix=Normalize-PhoneNumber $BaseNumber
+    if([string]::IsNullOrWhiteSpace($prefix) -or $prefix -notmatch "^\+?\d+$"){Show-Message "Enter a valid numeric prefix or country code, e.g. +212." "Invalid Prefix" "Warning";return}
+    if($StartSuffix -lt 0 -or $EndSuffix -lt $StartSuffix){Show-Message "Enter a valid numeric start and end suffix." "Invalid Range" "Warning";return}
     $count=$EndSuffix-$StartSuffix+1
-    $script:ScanProgress.Minimum=0; $script:ScanProgress.Maximum=$count; $script:ScanProgress.Value=0; $script:ScanProgress.Visible=$true
+    if($count -gt 5000){Show-Message "This range contains $count numbers. The maximum per scan is 5,000 to avoid excessive Teams requests. Narrow the range and run additional scans." "Range Too Large" "Warning";return}
+    if($count -gt 500 -and -not (Confirm-Action "You are about to query $count numbers in Microsoft Teams. This can take some time. Continue?" "Confirm Large Scan")){return}
+    $script:ScanCancelled=$false; $script:ScanResults.Clear(); $script:ScanGrid.Rows.Clear()
+    $width=[Math]::Max(2,([string]$EndSuffix).Length)
+    $script:ScanProgress.Minimum=0; $script:ScanProgress.Maximum=[int]$count; $script:ScanProgress.Value=0; $script:ScanProgress.Visible=$true
     $script:ScanButton.Enabled=$false; $script:ScanCustomButton.Enabled=$false; $script:CancelScanButton.Enabled=$true
-    Write-Log "Scanning ${BaseNumber}$(('{0:D2}' -f $StartSuffix)) to ${BaseNumber}$(('{0:D2}' -f $EndSuffix))"
+    Write-Log "Scanning $prefix$($StartSuffix.ToString("D$width")) to $prefix$($EndSuffix.ToString("D$width")) ($count numbers)"
     try {
-        for($i=$StartSuffix;$i -le $EndSuffix;$i++) {
-            [Windows.Forms.Application]::DoEvents()
-            if($script:ScanCancelled){break}
-            $number="$BaseNumber$($i.ToString('00'))"; $position=$i-$StartSuffix+1
+        for($i=$StartSuffix;$i -le $EndSuffix;$i++){
+            [Windows.Forms.Application]::DoEvents(); if($script:ScanCancelled){break}
+            $number="$prefix$($i.ToString("D$width"))"; $position=[int]($i-$StartSuffix+1)
             $script:ScanProgress.Value=$position; $script:ScanProgressLabel.Text="Checking $number ($position of $count)"; Set-Status "Checking $number..."
-            $assignment=Get-PhoneNumberAssignment $number
-            $state=Get-PhoneNumberState $assignment
+            $assignment=Get-PhoneNumberAssignment $number; $state=Get-PhoneNumberState $assignment
             $result=[pscustomobject]@{Number=$number;State=$state.State;Owner=$state.Owner;Details=$state.Details}
             $script:ScanResults.Add($result); Add-ScanGridRow $result
-            if($state.State -eq "Available"){Write-Log "$number - AVAILABLE"}
-            elseif($state.State -eq "Assigned"){Write-Log "$number - ASSIGNED to $($state.Owner)"}
-            else{Write-Log "$number - $($state.State)" "WARN"}
+            if($state.State -eq "Available"){Write-Log "$number - AVAILABLE"} elseif($state.State -eq "Assigned"){Write-Log "$number - ASSIGNED to $($state.Owner)"} else{Write-Log "$number - $($state.State)" "WARN"}
         }
     } finally {
         $script:ScanProgress.Visible=$false; $script:ScanButton.Enabled=$true; $script:ScanCustomButton.Enabled=$true; $script:CancelScanButton.Enabled=$false
         Update-ScanSummary
-        if($script:ScanCancelled){Set-Status "Scan cancelled."; $script:ScanProgressLabel.Text="Scan cancelled."; Write-Log "Scan cancelled after $($script:ScanResults.Count) checks." "WARN"}
-        else {Set-Status "Scan complete."; $script:ScanProgressLabel.Text="Scan complete."; Write-Log "Scan complete. Total: $($script:ScanResults.Count)"}
+        if($script:ScanCancelled){Set-Status "Scan cancelled."; $script:ScanProgressLabel.Text="Scan cancelled."; Write-Log "Scan cancelled after $($script:ScanResults.Count) checks." "WARN"} else {Set-Status "Scan complete."; $script:ScanProgressLabel.Text="Scan complete."; Write-Log "Scan complete. Total: $($script:ScanResults.Count)"}
     }
 }
+
 function Recheck-UnverifiedNumbers {
     if(-not (Require-TeamsConnection)){return}
     $pending=@($script:ScanResults | Where-Object {$_.State -notin @("Available","Assigned")})
@@ -947,7 +950,7 @@ $script:PhoneNumberBox=New-TextBox 125 31 260;$phoneGroup.Controls.Add($script:P
 $phoneGroup.Controls.Add((New-Label "Number Type" 405 35 85))
 $script:NumberTypeCombo=New-Combo 495 31 165
 foreach($type in @("CallingPlan","OperatorConnect","DirectRouting")){[void]$script:NumberTypeCombo.Items.Add($type)}
-$script:NumberTypeCombo.SelectedItem="CallingPlan";$phoneGroup.Controls.Add($script:NumberTypeCombo)
+$script:NumberTypeCombo.SelectedItem="DirectRouting";$phoneGroup.Controls.Add($script:NumberTypeCombo)
 $script:AssignNumberButton=New-Button "Assign Number" 680 29 145 34 $script:C.Green;$phoneGroup.Controls.Add($script:AssignNumberButton)
 $script:OpenScannerButton=New-Button "Open Number Scanner" 845 29 190 34;$phoneGroup.Controls.Add($script:OpenScannerButton)
 $script:ReferencePhoneLabel=New-Label "Reference number: not loaded" 18 76 750 20
@@ -970,13 +973,13 @@ $script:ScannerReferenceBox=New-TextBox 130 31 350;$script:ScannerReferenceBox.R
 $script:FetchScannerReferenceButton=New-Button "Fetch Reference" 495 29 145 32;$script:FetchScannerReferenceButton.Enabled=$false;$scannerRefGroup.Controls.Add($script:FetchScannerReferenceButton)
 $script:ScannerReferencePhone=New-Label "Reference number: not loaded" 660 35 400;$scannerRefGroup.Controls.Add($script:ScannerReferencePhone)
 $scanOptions=New-Group "SCAN OPTIONS" 15 140 1100 135;$scannerTab.Controls.Add($scanOptions)
-$scanOptions.Controls.Add((New-Label "Base Number" 18 34 95))
+$scanOptions.Controls.Add((New-Label "Prefix / Country Code" 18 34 120))
 $script:ScanBaseBox=New-TextBox 120 30 250;$scanOptions.Controls.Add($script:ScanBaseBox)
-$scanOptions.Controls.Add((New-Label "Range Start" 390 34 85))
-$script:ScanStartBox=New-TextBox 480 30 180;$script:ScanStartBox.ReadOnly=$true;$scanOptions.Controls.Add($script:ScanStartBox)
-$scanOptions.Controls.Add((New-Label "Range End" 680 34 75))
-$script:ScanEndBox=New-TextBox 760 30 180;$script:ScanEndBox.ReadOnly=$true;$scanOptions.Controls.Add($script:ScanEndBox)
-$script:ScanButton=New-Button "Scan 00-99" 120 77 135 34 $script:C.Green;$scanOptions.Controls.Add($script:ScanButton)
+$scanOptions.Controls.Add((New-Label "Start Suffix" 390 34 85))
+$script:ScanStartBox=New-TextBox 480 30 180 "00";$scanOptions.Controls.Add($script:ScanStartBox)
+$scanOptions.Controls.Add((New-Label "End Suffix" 680 34 75))
+$script:ScanEndBox=New-TextBox 760 30 180 "99";$scanOptions.Controls.Add($script:ScanEndBox)
+$script:ScanButton=New-Button "Scan Range" 120 77 135 34 $script:C.Green;$scanOptions.Controls.Add($script:ScanButton)
 $script:ScanCustomButton=New-Button "Custom Range" 265 77 135 34;$scanOptions.Controls.Add($script:ScanCustomButton)
 $script:CancelScanButton=New-Button "Cancel Scan" 410 77 115 34 $script:C.Red;$script:CancelScanButton.Enabled=$false;$scanOptions.Controls.Add($script:CancelScanButton)
 $script:ShowAllNumbersCheck=New-Object Windows.Forms.CheckBox
@@ -1141,15 +1144,17 @@ $script:FetchScannerReferenceButton.Add_Click({
 # Scanner actions
 $script:ScanButton.Add_Click({
     $base=Normalize-PhoneNumber $script:ScanBaseBox.Text
-    if(-not $base){Show-Message "Fetch a reference user or enter a base number first." "Base Number Required" "Warning";return}
-    Scan-PhoneNumberRange -BaseNumber $base -StartSuffix 0 -EndSuffix 99
+    $startText=$script:ScanStartBox.Text.Trim(); $endText=$script:ScanEndBox.Text.Trim()
+    [long]$start=0; [long]$end=0
+    if(-not $base){Show-Message "Enter a prefix or fetch a reference user first." "Prefix Required" "Warning";return}
+    if($startText -notmatch "^\d+$" -or $endText -notmatch "^\d+$" -or -not [long]::TryParse($startText,[ref]$start) -or -not [long]::TryParse($endText,[ref]$end)){Show-Message "Start and end suffixes must contain digits only." "Invalid Range" "Warning";return}
+    Scan-PhoneNumberRange -BaseNumber $base -StartSuffix $start -EndSuffix $end
 })
 $script:ScanCustomButton.Add_Click({
-    $defaultBase=$script:ScanBaseBox.Text;if(-not $defaultBase){$defaultBase="+2125394065"}
-    $base=[Microsoft.VisualBasic.Interaction]::InputBox("Enter the base number WITHOUT the final two digits.`n`nExample: +2125394065 scans +212539406500 to +212539406599.","Custom Phone Number Range",$defaultBase)
-    if([string]::IsNullOrWhiteSpace($base)){return}
-    $base=Normalize-PhoneNumber $base;$script:ScanBaseBox.Text=$base;$script:ScanStartBox.Text="${base}00";$script:ScanEndBox.Text="${base}99"
-    Scan-PhoneNumberRange -BaseNumber $base -StartSuffix 0 -EndSuffix 99
+    $base=Normalize-PhoneNumber $script:ScanBaseBox.Text; if(-not $base){$base="+212"}
+    $script:ScanBaseBox.Text=$base
+    [void][Microsoft.VisualBasic.Interaction]::MsgBox("Edit the Prefix / Country Code, Start Suffix and End Suffix fields, then click Scan Range.","OKOnly,Information","Manual Range")
+    $script:ScanStartBox.Focus()
 })
 $script:CancelScanButton.Add_Click({$script:ScanCancelled=$true;Set-Status "Cancelling scan..."})
 $script:ShowAllNumbersCheck.Add_CheckedChanged({Refresh-ScanGrid})
