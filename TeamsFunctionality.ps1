@@ -541,6 +541,7 @@ function Recheck-UnverifiedNumbers {
         return
     }
 
+    $script:ScanCancelled=$false
     $script:RecheckScanButton.Enabled=$false
     $script:ScanProgress.Visible=$true
     $script:ScanProgress.Minimum=0
@@ -1006,9 +1007,9 @@ $script:ScanTotalLabel=New-Label "Total: 0" 15 365 120 24 $true;$resultsGroup.Co
 $script:ScanAssignedLabel=New-Label "Assigned: 0" 145 365 140 24 $true;$script:ScanAssignedLabel.ForeColor=$script:C.Red;$resultsGroup.Controls.Add($script:ScanAssignedLabel)
 $script:ScanAvailableLabel=New-Label "Available: 0" 295 365 150 24 $true;$script:ScanAvailableLabel.ForeColor=$script:C.Green;$resultsGroup.Controls.Add($script:ScanAvailableLabel)
 $script:ScanOtherLabel=New-Label "Other / Unverified: 0" 455 365 220 24 $true;$script:ScanOtherLabel.ForeColor=$script:C.Orange;$resultsGroup.Controls.Add($script:ScanOtherLabel)
-$script:RecheckScanButton=New-Button "Recheck Unverified" 560 360 160 32;$resultsGroup.Controls.Add($script:RecheckScanButton)
-$script:ExportScanButton=New-Button "Export Results" 735 360 145 32;$resultsGroup.Controls.Add($script:ExportScanButton)
-$script:ClearScanButton=New-Button "Clear Results" 895 360 145 32 ([Drawing.Color]::FromArgb(105,115,125));$resultsGroup.Controls.Add($script:ClearScanButton)
+$script:RecheckScanButton=New-Button "Recheck Unverified" 685 360 130 32;$resultsGroup.Controls.Add($script:RecheckScanButton)
+$script:ExportScanButton=New-Button "Export Results" 825 360 115 32;$resultsGroup.Controls.Add($script:ExportScanButton)
+$script:ClearScanButton=New-Button "Clear Results" 950 360 125 32 ([Drawing.Color]::FromArgb(105,115,125));$resultsGroup.Controls.Add($script:ClearScanButton)
 $script:ScanProgress=New-Object Windows.Forms.ProgressBar
 $script:ScanProgress.Location=[Drawing.Point]::new(15,405);$script:ScanProgress.Size=[Drawing.Size]::new(1050,18)
 $script:ScanProgress.Visible=$false;$resultsGroup.Controls.Add($script:ScanProgress)
