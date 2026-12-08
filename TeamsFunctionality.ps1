@@ -30,17 +30,107 @@ $script:ScanCancelled = $false
 $script:QueueUpdating = $false
 $script:PolicyControls = @{}
 
-$script:C = @{
-    Navy       = [Drawing.Color]::FromArgb(0, 67, 110)
-    Blue       = [Drawing.Color]::FromArgb(0, 111, 180)
-    Green      = [Drawing.Color]::FromArgb(34, 139, 94)
-    Red        = [Drawing.Color]::FromArgb(190, 55, 55)
-    Orange     = [Drawing.Color]::FromArgb(205, 133, 35)
-    Background = [Drawing.Color]::FromArgb(244, 247, 250)
-    White      = [Drawing.Color]::White
-    Text       = [Drawing.Color]::FromArgb(35, 45, 55)
-    Muted      = [Drawing.Color]::FromArgb(105, 118, 130)
+$script:ThemePalettes = @{
+    "Midnight" = @{
+        Form = [System.Drawing.Color]::FromArgb(24,27,33); Panel = [System.Drawing.Color]::FromArgb(31,35,43)
+        Surface = [System.Drawing.Color]::FromArgb(39,44,54); Input = [System.Drawing.Color]::FromArgb(23,26,32)
+        Text = [System.Drawing.Color]::FromArgb(235,238,243); Muted = [System.Drawing.Color]::FromArgb(154,164,178)
+        Accent = [System.Drawing.Color]::FromArgb(45,130,230); Accent2 = [System.Drawing.Color]::FromArgb(37,169,130)
+        Warning = [System.Drawing.Color]::FromArgb(221,145,55); Danger = [System.Drawing.Color]::FromArgb(190,65,72)
+        Border = [System.Drawing.Color]::FromArgb(58,65,77)
+    }
+    "DFDS Blue" = @{
+        Form = [System.Drawing.Color]::FromArgb(239,245,251); Panel = [System.Drawing.Color]::FromArgb(218,232,246)
+        Surface = [System.Drawing.Color]::FromArgb(196,218,239); Input = [System.Drawing.Color]::White
+        Text = [System.Drawing.Color]::FromArgb(22,48,76); Muted = [System.Drawing.Color]::FromArgb(83,111,139)
+        Accent = [System.Drawing.Color]::FromArgb(0,91,170); Accent2 = [System.Drawing.Color]::FromArgb(0,132,112)
+        Warning = [System.Drawing.Color]::FromArgb(190,119,25); Danger = [System.Drawing.Color]::FromArgb(174,52,62)
+        Border = [System.Drawing.Color]::FromArgb(166,190,214)
+    }
+    "Emerald" = @{
+        Form = [System.Drawing.Color]::FromArgb(22,35,34); Panel = [System.Drawing.Color]::FromArgb(29,49,46)
+        Surface = [System.Drawing.Color]::FromArgb(39,64,59); Input = [System.Drawing.Color]::FromArgb(17,29,28)
+        Text = [System.Drawing.Color]::FromArgb(231,245,239); Muted = [System.Drawing.Color]::FromArgb(151,181,169)
+        Accent = [System.Drawing.Color]::FromArgb(37,164,125); Accent2 = [System.Drawing.Color]::FromArgb(75,190,145)
+        Warning = [System.Drawing.Color]::FromArgb(218,160,67); Danger = [System.Drawing.Color]::FromArgb(190,75,80)
+        Border = [System.Drawing.Color]::FromArgb(58,88,79)
+    }
+    "Gotham Noir" = @{
+        Form = [System.Drawing.Color]::FromArgb(19,24,34); Panel = [System.Drawing.Color]::FromArgb(27,35,49)
+        Surface = [System.Drawing.Color]::FromArgb(39,49,66); Input = [System.Drawing.Color]::FromArgb(14,19,28)
+        Text = [System.Drawing.Color]::FromArgb(232,239,249); Muted = [System.Drawing.Color]::FromArgb(151,169,194)
+        Accent = [System.Drawing.Color]::FromArgb(245,190,66); Accent2 = [System.Drawing.Color]::FromArgb(63,151,220)
+        Warning = [System.Drawing.Color]::FromArgb(245,190,66); Danger = [System.Drawing.Color]::FromArgb(194,66,78)
+        Border = [System.Drawing.Color]::FromArgb(61,76,99)
+    }
+    "Wakanda Violet" = @{
+        Form = [System.Drawing.Color]::FromArgb(24,19,38); Panel = [System.Drawing.Color]::FromArgb(38,28,57)
+        Surface = [System.Drawing.Color]::FromArgb(55,39,79); Input = [System.Drawing.Color]::FromArgb(18,14,30)
+        Text = [System.Drawing.Color]::FromArgb(244,235,255); Muted = [System.Drawing.Color]::FromArgb(181,160,207)
+        Accent = [System.Drawing.Color]::FromArgb(171,111,235); Accent2 = [System.Drawing.Color]::FromArgb(48,190,180)
+        Warning = [System.Drawing.Color]::FromArgb(231,176,74); Danger = [System.Drawing.Color]::FromArgb(203,76,106)
+        Border = [System.Drawing.Color]::FromArgb(82,62,111)
+    }
+    "Matrix Terminal" = @{
+        Form = [System.Drawing.Color]::FromArgb(8,18,13); Panel = [System.Drawing.Color]::FromArgb(12,30,20)
+        Surface = [System.Drawing.Color]::FromArgb(17,45,29); Input = [System.Drawing.Color]::FromArgb(4,12,8)
+        Text = [System.Drawing.Color]::FromArgb(205,255,218); Muted = [System.Drawing.Color]::FromArgb(111,183,133)
+        Accent = [System.Drawing.Color]::FromArgb(55,220,105); Accent2 = [System.Drawing.Color]::FromArgb(30,170,115)
+        Warning = [System.Drawing.Color]::FromArgb(210,190,70); Danger = [System.Drawing.Color]::FromArgb(190,70,75)
+        Border = [System.Drawing.Color]::FromArgb(35,92,55)
+    }
+    "Arrakis Spice" = @{
+        Form = [System.Drawing.Color]::FromArgb(39,29,22); Panel = [System.Drawing.Color]::FromArgb(55,41,29)
+        Surface = [System.Drawing.Color]::FromArgb(75,54,36); Input = [System.Drawing.Color]::FromArgb(28,21,16)
+        Text = [System.Drawing.Color]::FromArgb(250,237,214); Muted = [System.Drawing.Color]::FromArgb(197,166,127)
+        Accent = [System.Drawing.Color]::FromArgb(219,139,55); Accent2 = [System.Drawing.Color]::FromArgb(81,157,160)
+        Warning = [System.Drawing.Color]::FromArgb(240,184,74); Danger = [System.Drawing.Color]::FromArgb(187,75,53)
+        Border = [System.Drawing.Color]::FromArgb(112,79,48)
+    }
+    "Tokyo Neon" = @{
+        Form = [System.Drawing.Color]::FromArgb(20,17,35); Panel = [System.Drawing.Color]::FromArgb(34,25,54)
+        Surface = [System.Drawing.Color]::FromArgb(49,34,75); Input = [System.Drawing.Color]::FromArgb(14,12,27)
+        Text = [System.Drawing.Color]::FromArgb(248,239,255); Muted = [System.Drawing.Color]::FromArgb(185,160,207)
+        Accent = [System.Drawing.Color]::FromArgb(255,74,166); Accent2 = [System.Drawing.Color]::FromArgb(47,220,220)
+        Warning = [System.Drawing.Color]::FromArgb(255,190,75); Danger = [System.Drawing.Color]::FromArgb(230,65,95)
+        Border = [System.Drawing.Color]::FromArgb(89,58,116)
+    }
+    "Retro Arcade" = @{
+        Form = [System.Drawing.Color]::FromArgb(25,22,48); Panel = [System.Drawing.Color]::FromArgb(37,31,70)
+        Surface = [System.Drawing.Color]::FromArgb(55,44,95); Input = [System.Drawing.Color]::FromArgb(16,14,36)
+        Text = [System.Drawing.Color]::FromArgb(245,241,255); Muted = [System.Drawing.Color]::FromArgb(174,164,211)
+        Accent = [System.Drawing.Color]::FromArgb(255,92,92); Accent2 = [System.Drawing.Color]::FromArgb(75,220,170)
+        Warning = [System.Drawing.Color]::FromArgb(255,205,75); Danger = [System.Drawing.Color]::FromArgb(222,70,100)
+        Border = [System.Drawing.Color]::FromArgb(78,67,128)
+    }
+    "Arctic Glass" = @{
+        Form = [System.Drawing.Color]::FromArgb(229,240,247); Panel = [System.Drawing.Color]::FromArgb(208,228,239)
+        Surface = [System.Drawing.Color]::FromArgb(190,216,231); Input = [System.Drawing.Color]::FromArgb(248,252,255)
+        Text = [System.Drawing.Color]::FromArgb(24,48,65); Muted = [System.Drawing.Color]::FromArgb(83,115,134)
+        Accent = [System.Drawing.Color]::FromArgb(0,126,167); Accent2 = [System.Drawing.Color]::FromArgb(0,145,126)
+        Warning = [System.Drawing.Color]::FromArgb(181,119,32); Danger = [System.Drawing.Color]::FromArgb(177,62,75)
+        Border = [System.Drawing.Color]::FromArgb(151,190,210)
+    }
+    "Crimson Ops" = @{
+        Form = [System.Drawing.Color]::FromArgb(29,20,25); Panel = [System.Drawing.Color]::FromArgb(45,28,36)
+        Surface = [System.Drawing.Color]::FromArgb(65,37,47); Input = [System.Drawing.Color]::FromArgb(19,13,17)
+        Text = [System.Drawing.Color]::FromArgb(250,235,238); Muted = [System.Drawing.Color]::FromArgb(190,151,160)
+        Accent = [System.Drawing.Color]::FromArgb(220,65,91); Accent2 = [System.Drawing.Color]::FromArgb(204,139,74)
+        Warning = [System.Drawing.Color]::FromArgb(232,170,76); Danger = [System.Drawing.Color]::FromArgb(240,75,85)
+        Border = [System.Drawing.Color]::FromArgb(96,57,69)
+    }
+    "Ocean Depths" = @{
+        Form = [System.Drawing.Color]::FromArgb(12,28,42); Panel = [System.Drawing.Color]::FromArgb(18,43,61)
+        Surface = [System.Drawing.Color]::FromArgb(27,61,82); Input = [System.Drawing.Color]::FromArgb(7,20,32)
+        Text = [System.Drawing.Color]::FromArgb(225,243,250); Muted = [System.Drawing.Color]::FromArgb(137,177,194)
+        Accent = [System.Drawing.Color]::FromArgb(46,170,210); Accent2 = [System.Drawing.Color]::FromArgb(48,190,158)
+        Warning = [System.Drawing.Color]::FromArgb(231,174,83); Danger = [System.Drawing.Color]::FromArgb(204,81,91)
+        Border = [System.Drawing.Color]::FromArgb(43,89,111)
+    }
 }
+
+$script:ActiveTheme = 'Midnight'
+
 
 $script:PolicyDefinitions = @(
     @{ Label="Online Voice Routing Policy"; Key="OnlineVoiceRoutingPolicy"; Property="OnlineVoiceRoutingPolicy"; Grant="Grant-CsOnlineVoiceRoutingPolicy"; List="Get-CsOnlineVoiceRoutingPolicy" },
@@ -142,6 +232,74 @@ function Get-TargetIdentity {
     }
     if (-not $script:TargetUser) { return $null }
     return [string]$script:TargetUser.UserPrincipalName
+}
+
+
+function Set-TeamsTheme {
+    param([string]$Name)
+    if (-not $script:ThemePalettes.ContainsKey($Name)) { return }
+    $p = $script:ThemePalettes[$Name]
+    $script:C = @{
+        Navy=$p.Accent; Blue=$p.Accent; Green=$p.Accent2; Red=$p.Danger
+        Orange=$p.Warning; Background=$p.Form; White=$p.Surface
+        Text=$p.Text; Muted=$p.Muted; Panel=$p.Panel; Surface=$p.Surface
+        Input=$p.Input; Border=$p.Border; Accent=$p.Accent; Accent2=$p.Accent2
+    }
+    $form.SuspendLayout()
+    $form.BackColor=$p.Form; $form.ForeColor=$p.Text
+    $queue = New-Object 'System.Collections.Generic.Queue[System.Windows.Forms.Control]'
+    foreach($control in $form.Controls){$queue.Enqueue($control)}
+    while($queue.Count -gt 0){
+        $control=$queue.Dequeue()
+        foreach($child in $control.Controls){$queue.Enqueue($child)}
+        if($control -is [Windows.Forms.TabPage] -or $control -is [Windows.Forms.Panel] -or $control -is [Windows.Forms.GroupBox]){
+            $control.BackColor=if($control -eq $header){$p.Panel}else{$p.Form}
+            if($control -is [Windows.Forms.GroupBox]){$control.ForeColor=$p.Accent}
+        }
+        elseif($control -is [Windows.Forms.TextBox] -or $control -is [Windows.Forms.ComboBox] -or $control -is [Windows.Forms.ListBox] -or $control -is [Windows.Forms.CheckedListBox]){
+            $control.BackColor=$p.Input; $control.ForeColor=$p.Text
+        }
+        elseif($control -is [Windows.Forms.DataGridView]){
+            $control.BackgroundColor=$p.Input; $control.GridColor=$p.Border
+            $control.EnableHeadersVisualStyles=$false
+            $control.ColumnHeadersDefaultCellStyle.BackColor=$p.Surface
+            $control.ColumnHeadersDefaultCellStyle.ForeColor=$p.Text
+            $control.DefaultCellStyle.BackColor=$p.Input
+            $control.DefaultCellStyle.ForeColor=$p.Text
+            $control.DefaultCellStyle.SelectionBackColor=$p.Accent
+            $control.DefaultCellStyle.SelectionForeColor=[Drawing.Color]::White
+            $control.AlternatingRowsDefaultCellStyle.BackColor=$p.Surface
+        }
+        elseif($control -is [Windows.Forms.Button]){
+            $control.ForeColor=[Drawing.Color]::White
+            if($control.Text -match 'Cancel|Clear'){$control.BackColor=$p.Danger}
+            elseif($control.Text -match 'Assign|Apply|Scan 00|Select All|Add Target'){$control.BackColor=$p.Accent2}
+            elseif($control.Text -match 'Export|Connect|Fetch|Load|Refresh|Custom|Open|Copy'){$control.BackColor=$p.Accent}
+            else{$control.BackColor=$p.Surface;$control.ForeColor=$p.Text}
+        }
+        elseif($control -is [Windows.Forms.CheckBox] -or $control -is [Windows.Forms.RadioButton]){
+            $control.ForeColor=$p.Text; $control.BackColor=[Drawing.Color]::Transparent
+        }
+        elseif($control -is [Windows.Forms.Label]){
+            $control.ForeColor=$p.Text
+            if($control.Text -match 'No .*loaded|not loaded|Checking|Ready|Range is derived'){$control.ForeColor=$p.Muted}
+        }
+        elseif($control -is [Windows.Forms.TabControl]){
+            $control.BackColor=$p.Form; $control.ForeColor=$p.Text
+        }
+    }
+    $header.BackColor=$p.Panel
+    $ht.ForeColor=$p.Text
+    $hs.ForeColor=$p.Muted
+    $cp.BackColor=$p.Panel
+    $statusPanel.BackColor=$p.Surface
+    $statusStrip.BackColor=$p.Surface
+    $statusStrip.ForeColor=$p.Text
+    $script:StatusLabel.ForeColor=$p.Text
+    $themePicker.BackColor=$p.Input
+    $themePicker.ForeColor=$p.Text
+    $form.ResumeLayout($true)
+    $form.Refresh()
 }
 
 # ---------------------------------------------------------------------
@@ -648,6 +806,18 @@ $header.Controls.Add($ht)
 $hs=New-Label "Reference-based configuration  •  Phone number management  •  Call Queues" 24 46 900 20
 $hs.ForeColor=[Drawing.Color]::FromArgb(225,239,249);$header.Controls.Add($hs)
 
+# Live theme selector
+$themeLabel=New-Label "THEME" 905 13 55 20 $true
+$themeLabel.ForeColor=[Drawing.Color]::FromArgb(225,239,249)
+$header.Controls.Add($themeLabel)
+$themePicker=New-Object Windows.Forms.ComboBox
+$themePicker.Location=[Drawing.Point]::new(960,10);$themePicker.Size=[Drawing.Size]::new(190,28)
+$themePicker.DropDownStyle=[Windows.Forms.ComboBoxStyle]::DropDownList
+$themePicker.Font=[Drawing.Font]::new("Segoe UI",9)
+foreach($themeName in $script:ThemePalettes.Keys){[void]$themePicker.Items.Add($themeName)}
+$themePicker.SelectedItem=$script:ActiveTheme
+$header.Controls.Add($themePicker)
+
 # Connection bar
 $cp=New-Object Windows.Forms.Panel
 $cp.Dock=[Windows.Forms.DockStyle]::Fill;$cp.BackColor=[Drawing.Color]::White
@@ -768,6 +938,8 @@ $script:ScanGrid.Location=[Drawing.Point]::new(12,25);$script:ScanGrid.Size=[Dra
 $script:ScanGrid.ReadOnly=$true;$script:ScanGrid.AllowUserToAddRows=$false;$script:ScanGrid.AllowUserToDeleteRows=$false
 $script:ScanGrid.AllowUserToResizeRows=$false;$script:ScanGrid.MultiSelect=$false
 $script:ScanGrid.SelectionMode=[Windows.Forms.DataGridViewSelectionMode]::FullRowSelect
+$script:ScanGrid.ClipboardCopyMode=[Windows.Forms.DataGridViewClipboardCopyMode]::EnableAlwaysIncludeHeaderText
+$script:ScanGrid.MultiSelect=$true
 $script:ScanGrid.AutoSizeColumnsMode=[Windows.Forms.DataGridViewAutoSizeColumnsMode]::Fill
 $script:ScanGrid.RowHeadersVisible=$false;$script:ScanGrid.BackgroundColor=[Drawing.Color]::White
 $script:ScanGrid.BorderStyle=[Windows.Forms.BorderStyle]::FixedSingle;$script:ScanGrid.EnableHeadersVisualStyles=$false
@@ -819,6 +991,11 @@ $statusStrip=New-Object Windows.Forms.StatusStrip;$statusStrip.Dock=[Windows.For
 # =====================================================================
 # EVENT HANDLERS
 # =====================================================================
+
+# Live theme changes (no restart required)
+$themePicker.Add_SelectedIndexChanged({
+    if($themePicker.SelectedItem){$script:ActiveTheme=[string]$themePicker.SelectedItem;Set-TeamsTheme -Name $script:ActiveTheme}
+})
 
 # Connect
  $script:ConnectButton.Add_Click({
@@ -929,6 +1106,20 @@ $script:ClearScanButton.Add_Click({
     $script:ScanResults.Clear();$script:ScanGrid.Rows.Clear();Update-ScanSummary
     $script:ScanProgressLabel.Text="Results cleared.";Set-Status "Scan results cleared.";Write-Log "Phone number scan results cleared."
 })
+$script:ScanGrid.Add_KeyDown({
+    if($_.Control -and $_.KeyCode -eq [Windows.Forms.Keys]::C -and $script:ScanGrid.GetCellCount([Windows.Forms.DataGridViewElementStates]::Selected) -gt 0){
+        try {
+            $data=$script:ScanGrid.GetClipboardContent()
+            if($data){[Windows.Forms.Clipboard]::SetDataObject($data,$true);Set-Status "Copied selected scan result cells to clipboard."}
+        } catch {Set-Status "Clipboard error: $($_.Exception.Message)"}
+    }
+})
+$script:QueueList.Add_KeyDown({
+    if($_.Control -and $_.KeyCode -eq [Windows.Forms.Keys]::C -and $script:QueueList.SelectedItems.Count -gt 0){
+        try {[Windows.Forms.Clipboard]::SetText((@($script:QueueList.SelectedItems | ForEach-Object {[string]$_}) -join "`r`n"));Set-Status "Copied selected Call Queue entries."}
+        catch {Set-Status "Clipboard error: $($_.Exception.Message)"}
+    }
+})
 $script:ScanGrid.Add_CellDoubleClick({
     param($sender,$eventArgs)
     if($eventArgs.RowIndex -lt 0){return}
@@ -964,6 +1155,7 @@ $script:AddToQueuesButton.Add_Click({
 # STARTUP
 # ---------------------------------------------------------------------
 Write-Log "DFDS Teams Voice Provisioning started."
+Set-TeamsTheme -Name $script:ActiveTheme
 Write-Log "Checking for an existing Microsoft Teams session..."
 if(Test-TeamsModule) {
     if(Test-ExistingTeamsConnection){Update-ConnectionUI $true;Load-PolicyLists;Write-Log "Existing Teams connection detected."}
