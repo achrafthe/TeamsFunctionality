@@ -387,7 +387,7 @@ function Load-ReferencePolicies {
         $base=Get-NumberBase $number
         $script:PhoneNumberBox.Text=$number
         $script:ReferencePhoneLabel.Text="Reference number: $number"
-        if($base){$script:ScanBaseBox.Text=$base;$script:ScanStartBox.Text="${base}00";$script:ScanEndBox.Text="${base}99"}
+        if($base){$script:ScanBaseBox.Text=$base;$script:ScanStartBox.Text="00";$script:ScanEndBox.Text="99"}
         $script:ScannerReferencePhone.Text="Reference number: $number"
     } else {
         $script:PhoneNumberBox.Clear()
@@ -536,6 +536,42 @@ function Scan-PhoneNumberRange {
     }
 }
 
+function Scan-TenantNumberInventory {
+    if(-not (Require-TeamsConnection)){return}
+    $prefix=Normalize-PhoneNumber $script:ScanBaseBox.Text
+    if(-not $prefix -or $prefix -notmatch "^\+?\d+$"){Show-Message "Enter a valid country code or number prefix, for example +212, in the Prefix / Country Code field." "Prefix Required" "Warning";return}
+    if(-not (Confirm-Action "Load phone numbers already present in this Teams tenant that start with $prefix?`n`nThe query is paged in batches of up to 1,000 records. This does not enumerate unallocated numbers outside your tenant." "Confirm Tenant Inventory")){return}
+    $script:ScanCancelled=$false; $script:ScanResults.Clear(); $script:ScanGrid.Rows.Clear()
+    $script:ScanButton.Enabled=$false; $script:ScanCustomButton.Enabled=$false; $script:TenantInventoryButton.Enabled=$false; $script:CancelScanButton.Enabled=$true
+    $script:ScanProgress.Style=[Windows.Forms.ProgressBarStyle]::Marquee; $script:ScanProgress.Visible=$true
+    $script:ScanProgressLabel.Text="Loading tenant phone number inventory..."; Set-Status "Loading tenant number inventory..."; Write-Log "Loading tenant phone number inventory for prefix $prefix"
+    $skip=0; $loaded=0; $failed=$false
+    try {
+        do {
+            [Windows.Forms.Application]::DoEvents(); if($script:ScanCancelled){break}
+            $page=@(Get-CsPhoneNumberAssignment -TelephoneNumberStartsWith $prefix -Skip $skip -Top 1000 -ErrorAction Stop)
+            foreach($a in $page){
+                if($script:ScanCancelled){break}
+                $number=[string]$a.TelephoneNumber; $status=[string]$a.PstnAssignmentStatus; $target=[string]$a.AssignedPstnTargetId
+                if($status -eq "Unassigned"){$state="Available";$owner=""}
+                elseif($target -or $status -match "Assigned"){$state="Assigned";$owner=$target}
+                else{$state="Other / Unverified";$owner=""}
+                $detail="Status: $status | Type: $($a.NumberType) | Country: $($a.IsoCountryCode)"
+                $item=[pscustomobject]@{Number=$number;State=$state;Owner=$owner;Details=$detail;NumberType=[string]$a.NumberType;Country=[string]$a.IsoCountryCode}
+                $script:ScanResults.Add($item); Add-ScanGridRow $item; $loaded++
+            }
+            $skip += $page.Count
+            $script:ScanProgressLabel.Text="Loaded $loaded tenant numbers (page size: $($page.Count))"; Set-Status "Loaded $loaded tenant numbers..."
+        } while($page.Count -eq 1000 -and -not $script:ScanCancelled)
+    } catch {$failed=$true; Write-Log "Tenant inventory query failed: $_" "ERROR"; Show-Message "Could not load the tenant number inventory:`n$_" "Inventory Error" "Error"}
+    finally {
+        $script:ScanProgress.Style=[Windows.Forms.ProgressBarStyle]::Blocks; $script:ScanProgress.Visible=$false
+        $script:ScanButton.Enabled=$true; $script:ScanCustomButton.Enabled=$true; $script:TenantInventoryButton.Enabled=$true; $script:CancelScanButton.Enabled=$false
+        Update-ScanSummary
+        if($script:ScanCancelled){Set-Status "Inventory load cancelled."; $script:ScanProgressLabel.Text="Cancelled after loading $loaded numbers."}
+        elseif(-not $failed){Set-Status "Tenant inventory loaded."; $script:ScanProgressLabel.Text="Loaded $loaded tenant numbers beginning with $prefix."; Write-Log "Tenant inventory complete: $loaded numbers matched $prefix"}
+    }
+}
 function Recheck-UnverifiedNumbers {
     if(-not (Require-TeamsConnection)){return}
     $pending=@($script:ScanResults | Where-Object {$_.State -notin @("Available","Assigned")})
@@ -972,7 +1008,7 @@ $scannerRefGroup.Controls.Add((New-Label "Reference UPN" 18 35 105))
 $script:ScannerReferenceBox=New-TextBox 130 31 350;$script:ScannerReferenceBox.ReadOnly=$true;$scannerRefGroup.Controls.Add($script:ScannerReferenceBox)
 $script:FetchScannerReferenceButton=New-Button "Fetch Reference" 495 29 145 32;$script:FetchScannerReferenceButton.Enabled=$false;$scannerRefGroup.Controls.Add($script:FetchScannerReferenceButton)
 $script:ScannerReferencePhone=New-Label "Reference number: not loaded" 660 35 400;$scannerRefGroup.Controls.Add($script:ScannerReferencePhone)
-$scanOptions=New-Group "SCAN OPTIONS" 15 140 1100 135;$scannerTab.Controls.Add($scanOptions)
+$scanOptions=New-Group "SCAN OPTIONS" 15 140 1100 145;$scannerTab.Controls.Add($scanOptions)
 $scanOptions.Controls.Add((New-Label "Prefix / Country Code" 18 34 120))
 $script:ScanBaseBox=New-TextBox 120 30 250;$scanOptions.Controls.Add($script:ScanBaseBox)
 $scanOptions.Controls.Add((New-Label "Start Suffix" 390 34 85))
@@ -982,13 +1018,14 @@ $script:ScanEndBox=New-TextBox 760 30 180 "99";$scanOptions.Controls.Add($script
 $script:ScanButton=New-Button "Scan Range" 120 77 135 34 $script:C.Green;$scanOptions.Controls.Add($script:ScanButton)
 $script:ScanCustomButton=New-Button "Custom Range" 265 77 135 34;$scanOptions.Controls.Add($script:ScanCustomButton)
 $script:CancelScanButton=New-Button "Cancel Scan" 410 77 115 34 $script:C.Red;$script:CancelScanButton.Enabled=$false;$scanOptions.Controls.Add($script:CancelScanButton)
+$script:TenantInventoryButton=New-Button "Tenant Number Inventory" 550 77 205 34;$scanOptions.Controls.Add($script:TenantInventoryButton) +
 $script:ShowAllNumbersCheck=New-Object Windows.Forms.CheckBox
 $script:ShowAllNumbersCheck.Text="Show all numbers, including assigned and unverified"
-$script:ShowAllNumbersCheck.Location=[Drawing.Point]::new(550,82);$script:ShowAllNumbersCheck.Size=[Drawing.Size]::new(430,25)
+$script:ShowAllNumbersCheck.Location=[Drawing.Point]::new(550,113);$script:ShowAllNumbersCheck.Size=[Drawing.Size]::new(430,25)
 $script:ShowAllNumbersCheck.Checked=$true;$scanOptions.Controls.Add($script:ShowAllNumbersCheck)
-$resultsGroup=New-Group "SCAN RESULTS" 15 290 1100 465;$scannerTab.Controls.Add($resultsGroup)
+$resultsGroup=New-Group "SCAN RESULTS" 15 300 1100 455;$scannerTab.Controls.Add($resultsGroup)
 $script:ScanGrid=New-Object Windows.Forms.DataGridView
-$script:ScanGrid.Location=[Drawing.Point]::new(12,25);$script:ScanGrid.Size=[Drawing.Size]::new(1070,330)
+$script:ScanGrid.Location=[Drawing.Point]::new(12,25);$script:ScanGrid.Size=[Drawing.Size]::new(1070,320)
 $script:ScanGrid.ReadOnly=$true;$script:ScanGrid.AllowUserToAddRows=$false;$script:ScanGrid.AllowUserToDeleteRows=$false
 $script:ScanGrid.AllowUserToResizeRows=$false;$script:ScanGrid.MultiSelect=$false
 $script:ScanGrid.SelectionMode=[Windows.Forms.DataGridViewSelectionMode]::FullRowSelect
@@ -1006,17 +1043,17 @@ $script:ScanGrid.DefaultCellStyle.Font=[Drawing.Font]::new("Segoe UI",9);$script
 $script:ScanGrid.Columns["Number"].FillWeight=25;$script:ScanGrid.Columns["State"].FillWeight=20
 $script:ScanGrid.Columns["Owner"].FillWeight=35;$script:ScanGrid.Columns["Details"].FillWeight=25
 $resultsGroup.Controls.Add($script:ScanGrid)
-$script:ScanTotalLabel=New-Label "Total: 0" 15 365 120 24 $true;$resultsGroup.Controls.Add($script:ScanTotalLabel)
-$script:ScanAssignedLabel=New-Label "Assigned: 0" 145 365 140 24 $true;$script:ScanAssignedLabel.ForeColor=$script:C.Red;$resultsGroup.Controls.Add($script:ScanAssignedLabel)
-$script:ScanAvailableLabel=New-Label "Available: 0" 295 365 150 24 $true;$script:ScanAvailableLabel.ForeColor=$script:C.Green;$resultsGroup.Controls.Add($script:ScanAvailableLabel)
-$script:ScanOtherLabel=New-Label "Other / Unverified: 0" 455 365 220 24 $true;$script:ScanOtherLabel.ForeColor=$script:C.Orange;$resultsGroup.Controls.Add($script:ScanOtherLabel)
-$script:RecheckScanButton=New-Button "Recheck Unverified" 685 360 130 32;$resultsGroup.Controls.Add($script:RecheckScanButton)
-$script:ExportScanButton=New-Button "Export Results" 825 360 115 32;$resultsGroup.Controls.Add($script:ExportScanButton)
-$script:ClearScanButton=New-Button "Clear Results" 950 360 125 32 ([Drawing.Color]::FromArgb(105,115,125));$resultsGroup.Controls.Add($script:ClearScanButton)
+$script:ScanTotalLabel=New-Label "Total: 0" 15 355 120 24 $true;$resultsGroup.Controls.Add($script:ScanTotalLabel)
+$script:ScanAssignedLabel=New-Label "Assigned: 0" 145 355 140 24 $true;$script:ScanAssignedLabel.ForeColor=$script:C.Red;$resultsGroup.Controls.Add($script:ScanAssignedLabel)
+$script:ScanAvailableLabel=New-Label "Available: 0" 295 355 150 24 $true;$script:ScanAvailableLabel.ForeColor=$script:C.Green;$resultsGroup.Controls.Add($script:ScanAvailableLabel)
+$script:ScanOtherLabel=New-Label "Other / Unverified: 0" 455 355 220 24 $true;$script:ScanOtherLabel.ForeColor=$script:C.Orange;$resultsGroup.Controls.Add($script:ScanOtherLabel)
+$script:RecheckScanButton=New-Button "Recheck Unverified" 685 350 130 32;$resultsGroup.Controls.Add($script:RecheckScanButton)
+$script:ExportScanButton=New-Button "Export Results" 825 350 115 32;$resultsGroup.Controls.Add($script:ExportScanButton)
+$script:ClearScanButton=New-Button "Clear Results" 950 350 125 32 ([Drawing.Color]::FromArgb(105,115,125));$resultsGroup.Controls.Add($script:ClearScanButton)
 $script:ScanProgress=New-Object Windows.Forms.ProgressBar
-$script:ScanProgress.Location=[Drawing.Point]::new(15,405);$script:ScanProgress.Size=[Drawing.Size]::new(1050,18)
+$script:ScanProgress.Location=[Drawing.Point]::new(15,395);$script:ScanProgress.Size=[Drawing.Size]::new(1050,18)
 $script:ScanProgress.Visible=$false;$resultsGroup.Controls.Add($script:ScanProgress)
-$script:ScanProgressLabel=New-Label "Ready." 15 430 1050 20;$script:ScanProgressLabel.ForeColor=$script:C.Muted;$resultsGroup.Controls.Add($script:ScanProgressLabel)
+$script:ScanProgressLabel=New-Label "Ready." 15 420 1050 20;$script:ScanProgressLabel.ForeColor=$script:C.Muted;$resultsGroup.Controls.Add($script:ScanProgressLabel)
 
 # Call Queues tab - independent workflow
 $queueTop=New-Group "CALL QUEUE MANAGEMENT  -  This tab works independently of Apply All Settings" 15 15 1100 110
@@ -1136,7 +1173,7 @@ $script:FetchScannerReferenceButton.Add_Click({
     if(-not $number){$script:ScannerReferencePhone.Text="No phone number assigned.";Show-Message "This reference user has no phone number. Enter a custom base number to scan." "No Phone Number" "Warning";return}
     $base=Get-NumberBase $number
     if(-not $base){Show-Message "The reference number is too short to derive a range." "Invalid Number" "Warning";return}
-    $script:ScanBaseBox.Text=$base;$script:ScanStartBox.Text="${base}00";$script:ScanEndBox.Text="${base}99"
+    $script:ScanBaseBox.Text=$base;$script:ScanStartBox.Text="00";$script:ScanEndBox.Text="99"
     $script:ScannerReferencePhone.Text="Reference number: $number"
     Write-Log "Range derived from reference number: ${base}00 to ${base}99";Set-Status "Reference number range detected."
 })
@@ -1158,6 +1195,7 @@ $script:ScanCustomButton.Add_Click({
 })
 $script:CancelScanButton.Add_Click({$script:ScanCancelled=$true;Set-Status "Cancelling scan..."})
 $script:ShowAllNumbersCheck.Add_CheckedChanged({Refresh-ScanGrid})
+$script:TenantInventoryButton.Add_Click({Scan-TenantNumberInventory})
 $script:RecheckScanButton.Add_Click({Recheck-UnverifiedNumbers})
 $script:ExportScanButton.Add_Click({Export-ScanResults})
 $script:ClearScanButton.Add_Click({
