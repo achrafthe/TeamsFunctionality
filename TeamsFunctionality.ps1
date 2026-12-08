@@ -1192,8 +1192,8 @@ $ht.Font=[Drawing.Font]::new("Segoe UI Semibold",17,[Drawing.FontStyle]::Bold)
 $hs.Location=[Drawing.Point]::new(24,41);$hs.Size=[Drawing.Size]::new(800,18)
 $themeLabel.Anchor=[Windows.Forms.AnchorStyles]::Top -bor [Windows.Forms.AnchorStyles]::Right
 $themePicker.Anchor=[Windows.Forms.AnchorStyles]::Top -bor [Windows.Forms.AnchorStyles]::Right
-$themeLabel.Location=[Drawing.Point]::new([Math]::Max(650,$header.ClientSize.Width-275),14)
-$themePicker.Location=[Drawing.Point]::new([Math]::Max(710,$header.ClientSize.Width-215),10)
+$themeLabel.Location=[Drawing.Point]::new(905,14)
+$themePicker.Location=[Drawing.Point]::new(960,10)
 $cp.Padding=[Windows.Forms.Padding]::new(18,5,18,4)
 $script:AdminUpnBox.Location=[Drawing.Point]::new(105,5);$script:AdminUpnBox.Width=250
 $script:DeviceAuthCheck.Location=[Drawing.Point]::new(375,8)
@@ -1241,7 +1241,7 @@ $script:ScanGrid.Columns["Owner"].MinimumWidth=210
 $script:ScanGrid.Columns["Details"].MinimumWidth=190
 $script:QueueList.BorderStyle=[Windows.Forms.BorderStyle]::FixedSingle
 $script:QueueList.IntegralHeight=$false
-$script:QueueSearchBox.PlaceholderText="Search queues by name..."
+$script:QueueSearchBox.Text=""
 $script:TargetConfigBox.WordWrap=$false
 $script:LogBox.WordWrap=$false
 
