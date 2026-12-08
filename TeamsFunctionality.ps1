@@ -535,7 +535,7 @@ function Scan-PhoneNumberRange {
     $script:ScanCancelled=$false; $script:ScanResults.Clear(); $script:ScanGrid.Rows.Clear()
     $width=[Math]::Max(2,([string]$EndSuffix).Length)
     $script:ScanProgress.Minimum=0; $script:ScanProgress.Maximum=[int]$count; $script:ScanProgress.Value=0; $script:ScanProgress.Visible=$true
-    $script:ScanButton.Enabled=$false; $script:ScanCustomButton.Enabled=$false; $script:CancelScanButton.Enabled=$true
+    $script:ScanButton.Enabled=$false; $script:ScanCustomButton.Enabled=$false; $script:TenantInventoryButton.Enabled=$false; $script:CancelScanButton.Enabled=$true
     Write-Log "Scanning $prefix$($StartSuffix.ToString("D$width")) to $prefix$($EndSuffix.ToString("D$width")) ($count numbers)"
     try {
         for($i=$StartSuffix;$i -le $EndSuffix;$i++){
@@ -548,7 +548,7 @@ function Scan-PhoneNumberRange {
             if($state.State -eq "Available"){Write-Log "$number - AVAILABLE"} elseif($state.State -eq "Assigned"){Write-Log "$number - ASSIGNED to $($state.Owner)"} else{Write-Log "$number - $($state.State)" "WARN"}
         }
     } finally {
-        $script:ScanProgress.Visible=$false; $script:ScanButton.Enabled=$true; $script:ScanCustomButton.Enabled=$true; $script:CancelScanButton.Enabled=$false
+        $script:ScanProgress.Visible=$false; $script:ScanButton.Enabled=$true; $script:ScanCustomButton.Enabled=$true; $script:TenantInventoryButton.Enabled=$true; $script:CancelScanButton.Enabled=$false
         Update-ScanSummary
         if($script:ScanCancelled){Set-Status "Scan cancelled."; $script:ScanProgressLabel.Text="Scan cancelled."; Write-Log "Scan cancelled after $($script:ScanResults.Count) checks." "WARN"} else {Set-Status "Scan complete."; $script:ScanProgressLabel.Text="Scan complete."; Write-Log "Scan complete. Total: $($script:ScanResults.Count)"}
     }
