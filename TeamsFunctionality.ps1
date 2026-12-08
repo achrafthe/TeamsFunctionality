@@ -24,6 +24,7 @@ $script:TenantName = ""
 $script:ReferenceUser = $null
 $script:TargetUser = $null
 $script:ScanResults = [System.Collections.Generic.List[object]]::new()
+$script:PhoneOwnerCache = @{}
 $script:QueueData = @()
 $script:SelectedQueueIds = [System.Collections.Generic.HashSet[string]]::new()
 $script:ScanCancelled = $false
@@ -465,12 +466,29 @@ function Get-PhoneNumberAssignment {
 }
 function Get-PhoneNumberOwner {
     param([object]$Assignment)
-    if(-not $Assignment -or -not $Assignment.AssignedPstnTargetId){return ""}
+    if(-not $Assignment -or -not $Assignment.AssignedPstnTargetId){return "Assigned (owner not provided)"}
+    $target=[string]$Assignment.AssignedPstnTargetId
+    if($script:PhoneOwnerCache.ContainsKey($target)){return $script:PhoneOwnerCache[$target]}
     try {
-        $owner=Get-CsOnlineUser -Identity $Assignment.AssignedPstnTargetId -ErrorAction Stop
-        if($owner){return "$($owner.DisplayName) ($($owner.UserPrincipalName))"}
-    } catch { Write-Log "Could not resolve owner $($Assignment.AssignedPstnTargetId)" "WARN" }
-    return [string]$Assignment.AssignedPstnTargetId
+        $owner=Get-CsOnlineUser -Identity $target -ErrorAction Stop
+        if($owner -and $owner.DisplayName){
+            $label=[string]$owner.DisplayName
+            if($owner.UserPrincipalName){$label += " <$($owner.UserPrincipalName)>"}
+            $script:PhoneOwnerCache[$target]=$label
+            return $label
+        }
+    } catch { Write-Log "Could not resolve an assigned phone number owner as a user." "WARN" }
+    $script:PhoneOwnerCache[$target]="Assigned object (user details unavailable)"
+    return $script:PhoneOwnerCache[$target]
+}
+
+function Get-CountryCallingCode {
+    param([string]$PhoneNumber)
+    $number=Normalize-PhoneNumber $PhoneNumber
+    if(-not $number.StartsWith("+")){return ""}
+    $codes=@("1","7","20","27","30","31","32","33","34","36","39","40","41","43","44","45","46","47","48","49","51","52","53","54","55","56","57","58","60","61","62","63","64","65","66","81","82","84","86","90","91","92","93","94","95","98","211","212","213","216","218","220","221","222","223","224","225","226","227","228","229","230","231","232","233","234","235","236","237","238","239","240","241","242","243","244","245","246","248","249","250","251","252","253","254","255","256","257","258","260","261","262","263","264","265","266","267","268","269","290","291","297","298","299","350","351","352","353","354","355","356","357","358","359","370","371","372","373","374","375","376","377","378","380","381","382","383","385","386","387","389","420","421","423","500","501","502","503","504","505","506","507","508","509","590","591","592","593","594","595","596","597","598","599","670","672","673","674","675","676","677","678","679","680","681","682","683","685","686","687","688","689","690","691","692","800","808","850","852","853","855","856","870","878","880","881","882","883","886","888","960","961","962","963","964","965","966","967","968","970","971","972","973","974","975","976","977","979","991","992","993","994","995","996","998")
+    foreach($code in ($codes | Sort-Object { $_.Length } -Descending)){if($number.StartsWith("+$code")){return "+$code"}}
+    return ""
 }
 function Get-PhoneNumberState {
     param([object]$Assignment)
@@ -538,7 +556,7 @@ function Scan-PhoneNumberRange {
 
 function Scan-TenantNumberInventory {
     if(-not (Require-TeamsConnection)){return}
-    $prefix=Normalize-PhoneNumber $script:ScanBaseBox.Text
+    $prefix=Normalize-PhoneNumber $script:CountryCodeBox.Text
     if(-not $prefix -or $prefix -notmatch "^\+?\d+$"){Show-Message "Enter a valid country code or number prefix, for example +212, in the Prefix / Country Code field." "Prefix Required" "Warning";return}
     if(-not (Confirm-Action "Load phone numbers already present in this Teams tenant that start with $prefix?`n`nThe query is paged in batches of up to 1,000 records. This does not enumerate unallocated numbers outside your tenant." "Confirm Tenant Inventory")){return}
     $script:ScanCancelled=$false; $script:ScanResults.Clear(); $script:ScanGrid.Rows.Clear()
@@ -1000,37 +1018,52 @@ $script:LogBox.Multiline=$true;$script:LogBox.ReadOnly=$true;$script:LogBox.Scro
 $script:LogBox.BackColor=[Drawing.Color]::FromArgb(250,251,252);$script:LogBox.ForeColor=$script:C.Text
 $script:LogBox.Font=[Drawing.Font]::new("Consolas",8.5);$logGroup.Controls.Add($script:LogBox)
 
-# Scanner tab
-$scannerInfo=New-Label "The range is derived from the reference user's phone number by removing its final two digits." 18 12 1050 24
+# Phone Number Scanner - reference-driven layout
+$scannerInfo=New-Label "Start with a reference user. The scanner detects their country calling code and prepares a range; you can also inventory every matching number in your Teams tenant." 18 12 1060 28
 $scannerInfo.ForeColor=$script:C.Muted;$scannerTab.Controls.Add($scannerInfo)
-$scannerRefGroup=New-Group "REFERENCE USER" 15 45 1100 90;$scannerTab.Controls.Add($scannerRefGroup)
-$scannerRefGroup.Controls.Add((New-Label "Reference UPN" 18 35 105))
-$script:ScannerReferenceBox=New-TextBox 130 31 350;$script:ScannerReferenceBox.ReadOnly=$true;$scannerRefGroup.Controls.Add($script:ScannerReferenceBox)
-$script:FetchScannerReferenceButton=New-Button "Fetch Reference" 495 29 145 32;$script:FetchScannerReferenceButton.Enabled=$false;$scannerRefGroup.Controls.Add($script:FetchScannerReferenceButton)
-$script:ScannerReferencePhone=New-Label "Reference number: not loaded" 660 35 400;$scannerRefGroup.Controls.Add($script:ScannerReferencePhone)
-$scanOptions=New-Group "SCAN OPTIONS" 15 140 1100 145;$scannerTab.Controls.Add($scanOptions)
-$scanOptions.Controls.Add((New-Label "Prefix / Country Code" 18 34 120))
-$script:ScanBaseBox=New-TextBox 120 30 250;$scanOptions.Controls.Add($script:ScanBaseBox)
-$scanOptions.Controls.Add((New-Label "Start Suffix" 390 34 85))
-$script:ScanStartBox=New-TextBox 480 30 180 "00";$scanOptions.Controls.Add($script:ScanStartBox)
-$scanOptions.Controls.Add((New-Label "End Suffix" 680 34 75))
-$script:ScanEndBox=New-TextBox 760 30 180 "99";$scanOptions.Controls.Add($script:ScanEndBox)
-$script:ScanButton=New-Button "Scan Range" 120 77 135 34 $script:C.Green;$scanOptions.Controls.Add($script:ScanButton)
-$script:ScanCustomButton=New-Button "Custom Range" 265 77 135 34;$scanOptions.Controls.Add($script:ScanCustomButton)
-$script:CancelScanButton=New-Button "Cancel Scan" 410 77 115 34 $script:C.Red;$script:CancelScanButton.Enabled=$false;$scanOptions.Controls.Add($script:CancelScanButton)
-$script:TenantInventoryButton=New-Button "Tenant Number Inventory" 550 77 205 34;$scanOptions.Controls.Add($script:TenantInventoryButton)
+$scannerRefGroup=New-Group "1. REFERENCE USER  -  Detect the user's phone number and country calling code" 15 45 1100 105
+$scannerTab.Controls.Add($scannerRefGroup)
+$scannerRefGroup.Controls.Add((New-Label "Reference UPN" 18 31 105))
+$script:ScannerReferenceBox=New-TextBox 130 27 370
+$scannerRefGroup.Controls.Add($script:ScannerReferenceBox)
+$script:FetchScannerReferenceButton=New-Button "Fetch User & Detect Country" 515 25 205 34
+$script:FetchScannerReferenceButton.Enabled=$false;$scannerRefGroup.Controls.Add($script:FetchScannerReferenceButton)
+$script:ScannerReferencePhone=New-Label "Phone number: not loaded" 18 69 620 22
+$script:ScannerReferencePhone.ForeColor=$script:C.Muted;$scannerRefGroup.Controls.Add($script:ScannerReferencePhone)
+$script:ScannerCountryPrefixLabel=New-Label "Detected calling code: —" 660 69 400 22 $true
+$script:ScannerCountryPrefixLabel.ForeColor=$script:C.Green;$scannerRefGroup.Controls.Add($script:ScannerCountryPrefixLabel)
+$scanOptions=New-Group "2. SEARCH OPTIONS  -  Choose a number range or search the tenant by country code" 15 165 1100 145
+$scannerTab.Controls.Add($scanOptions)
+$scanOptions.Controls.Add((New-Label "RANGE SEARCH" 18 12 180 22 $true))
+$scanOptions.Controls.Add((New-Label "Number prefix" 18 43 105))
+$script:ScanBaseBox=New-TextBox 125 39 240
+$scanOptions.Controls.Add($script:ScanBaseBox)
+$scanOptions.Controls.Add((New-Label "Start" 380 43 45))
+$script:ScanStartBox=New-TextBox 425 39 90 "00";$scanOptions.Controls.Add($script:ScanStartBox)
+$scanOptions.Controls.Add((New-Label "End" 530 43 40))
+$script:ScanEndBox=New-TextBox 570 39 90 "99";$scanOptions.Controls.Add($script:ScanEndBox)
+$script:ScanButton=New-Button "Scan Range" 680 37 130 34 $script:C.Green;$scanOptions.Controls.Add($script:ScanButton)
+$script:ScanCustomButton=New-Button "Reset Suffixes" 820 37 130 34;$scanOptions.Controls.Add($script:ScanCustomButton)
+$scanOptions.Controls.Add((New-Label "TENANT COUNTRY INVENTORY" 18 91 220 22 $true))
+$scanOptions.Controls.Add((New-Label "Country code" 245 94 95))
+$script:CountryCodeBox=New-TextBox 340 89 150 "+212"
+$scanOptions.Controls.Add($script:CountryCodeBox)
+$script:TenantInventoryButton=New-Button "Find All Tenant Numbers" 510 87 205 34
+$scanOptions.Controls.Add($script:TenantInventoryButton)
+$script:CancelScanButton=New-Button "Cancel" 730 87 95 34 $script:C.Red
+$script:CancelScanButton.Enabled=$false;$scanOptions.Controls.Add($script:CancelScanButton)
 $script:ShowAllNumbersCheck=New-Object Windows.Forms.CheckBox
-$script:ShowAllNumbersCheck.Text="Show all numbers, including assigned and unverified"
-$script:ShowAllNumbersCheck.Location=[Drawing.Point]::new(550,113);$script:ShowAllNumbersCheck.Size=[Drawing.Size]::new(430,25)
+$script:ShowAllNumbersCheck.Text="Show assigned and unverified numbers"
+$script:ShowAllNumbersCheck.Location=[Drawing.Point]::new(845,92);$script:ShowAllNumbersCheck.Size=[Drawing.Size]::new(240,25)
 $script:ShowAllNumbersCheck.Checked=$true;$scanOptions.Controls.Add($script:ShowAllNumbersCheck)
-$resultsGroup=New-Group "SCAN RESULTS" 15 300 1100 455;$scannerTab.Controls.Add($resultsGroup)
+$resultsGroup=New-Group "3. RESULTS  -  Assigned numbers show a resolved user name, not an internal ID" 15 325 1100 455
+$scannerTab.Controls.Add($resultsGroup)
 $script:ScanGrid=New-Object Windows.Forms.DataGridView
 $script:ScanGrid.Location=[Drawing.Point]::new(12,25);$script:ScanGrid.Size=[Drawing.Size]::new(1070,320)
 $script:ScanGrid.ReadOnly=$true;$script:ScanGrid.AllowUserToAddRows=$false;$script:ScanGrid.AllowUserToDeleteRows=$false
-$script:ScanGrid.AllowUserToResizeRows=$false;$script:ScanGrid.MultiSelect=$false
+$script:ScanGrid.AllowUserToResizeRows=$false;$script:ScanGrid.MultiSelect=$true
 $script:ScanGrid.SelectionMode=[Windows.Forms.DataGridViewSelectionMode]::FullRowSelect
 $script:ScanGrid.ClipboardCopyMode=[Windows.Forms.DataGridViewClipboardCopyMode]::EnableAlwaysIncludeHeaderText
-$script:ScanGrid.MultiSelect=$true
 $script:ScanGrid.AutoSizeColumnsMode=[Windows.Forms.DataGridViewAutoSizeColumnsMode]::Fill
 $script:ScanGrid.RowHeadersVisible=$false;$script:ScanGrid.BackgroundColor=[Drawing.Color]::White
 $script:ScanGrid.BorderStyle=[Windows.Forms.BorderStyle]::FixedSingle;$script:ScanGrid.EnableHeadersVisualStyles=$false
@@ -1039,9 +1072,9 @@ $script:ScanGrid.ColumnHeadersDefaultCellStyle.ForeColor=$script:C.Text
 $script:ScanGrid.ColumnHeadersDefaultCellStyle.Font=[Drawing.Font]::new("Segoe UI",9,[Drawing.FontStyle]::Bold)
 $script:ScanGrid.DefaultCellStyle.Font=[Drawing.Font]::new("Segoe UI",9);$script:ScanGrid.RowTemplate.Height=25
 [void]$script:ScanGrid.Columns.Add("Number","Phone Number");[void]$script:ScanGrid.Columns.Add("State","Status")
-[void]$script:ScanGrid.Columns.Add("Owner","Assigned To");[void]$script:ScanGrid.Columns.Add("Details","Teams Assignment Status")
-$script:ScanGrid.Columns["Number"].FillWeight=25;$script:ScanGrid.Columns["State"].FillWeight=20
-$script:ScanGrid.Columns["Owner"].FillWeight=35;$script:ScanGrid.Columns["Details"].FillWeight=25
+[void]$script:ScanGrid.Columns.Add("Owner","Assigned User");[void]$script:ScanGrid.Columns.Add("Details","Assignment Details")
+$script:ScanGrid.Columns["Number"].FillWeight=25;$script:ScanGrid.Columns["State"].FillWeight=17
+$script:ScanGrid.Columns["Owner"].FillWeight=38;$script:ScanGrid.Columns["Details"].FillWeight=25
 $resultsGroup.Controls.Add($script:ScanGrid)
 $script:ScanTotalLabel=New-Label "Total: 0" 15 355 120 24 $true;$resultsGroup.Controls.Add($script:ScanTotalLabel)
 $script:ScanAssignedLabel=New-Label "Assigned: 0" 145 355 140 24 $true;$script:ScanAssignedLabel.ForeColor=$script:C.Red;$resultsGroup.Controls.Add($script:ScanAssignedLabel)
@@ -1164,18 +1197,27 @@ $script:OpenScannerButton.Add_Click({
 $script:FetchScannerReferenceButton.Add_Click({
     if(-not (Require-TeamsConnection)){return}
     $identity=$script:ScannerReferenceBox.Text.Trim()
-    if(-not $identity){$identity=$script:ReferenceUserBox.Text.Trim()}
-    if(-not $identity){Show-Message "Enter or fetch a reference user first." "Reference User Required" "Warning";return}
+    if(-not $identity){Show-Message "Enter the reference user's UPN." "Reference User Required" "Warning";return}
     $user=Get-UserInfo $identity
     if(-not $user){Show-Message "Could not find the reference user." "User Not Found" "Error";return}
-    $script:ReferenceUser=$user;$script:ReferenceUserBox.Text=$user.UserPrincipalName;$script:ScannerReferenceBox.Text=$user.UserPrincipalName
+    $script:ReferenceUser=$user;$script:ReferenceUserBox.Text=$user.UserPrincipalName
+    $script:ScannerReferenceBox.Text=$user.UserPrincipalName
     $number=Normalize-PhoneNumber $user.LineURI
-    if(-not $number){$script:ScannerReferencePhone.Text="No phone number assigned.";Show-Message "This reference user has no phone number. Enter a custom base number to scan." "No Phone Number" "Warning";return}
+    if(-not $number){$script:ScannerReferencePhone.Text="Phone number: none assigned";$script:ScannerCountryPrefixLabel.Text="Detected calling code: —";Show-Message "This reference user has no Teams phone number. You can still enter a country code and search the tenant inventory." "No Phone Number" "Warning";return}
+    $countryCode=Get-CountryCallingCode $number
     $base=Get-NumberBase $number
-    if(-not $base){Show-Message "The reference number is too short to derive a range." "Invalid Number" "Warning";return}
-    $script:ScanBaseBox.Text=$base;$script:ScanStartBox.Text="00";$script:ScanEndBox.Text="99"
-    $script:ScannerReferencePhone.Text="Reference number: $number"
-    Write-Log "Range derived from reference number: ${base}00 to ${base}99";Set-Status "Reference number range detected."
+    $script:ScannerReferencePhone.Text="Phone number: $number"
+    if($countryCode){
+        $script:CountryCodeBox.Text=$countryCode
+        $script:ScannerCountryPrefixLabel.Text="Detected calling code: $countryCode"
+        Write-Log "Detected country calling code $countryCode from reference user's number."
+    } else {
+        $script:ScannerCountryPrefixLabel.Text="Detected calling code: not recognized"
+        Write-Log "Could not automatically identify the calling code for $number. Enter it manually." "WARN"
+    }
+    if($base){$script:ScanBaseBox.Text=$base;$script:ScanStartBox.Text="00";$script:ScanEndBox.Text="99"}
+    Write-Log "Reference user loaded: $($user.DisplayName) <$($user.UserPrincipalName)>; phone: $number"
+    Set-Status "Reference user and phone details loaded."
 })
 
 # Scanner actions
@@ -1188,10 +1230,9 @@ $script:ScanButton.Add_Click({
     Scan-PhoneNumberRange -BaseNumber $base -StartSuffix $start -EndSuffix $end
 })
 $script:ScanCustomButton.Add_Click({
-    $base=Normalize-PhoneNumber $script:ScanBaseBox.Text; if(-not $base){$base="+212"}
-    $script:ScanBaseBox.Text=$base
-    Show-Message "Edit the Prefix / Country Code, Start Suffix and End Suffix fields, then click Scan Range." "Manual Range" "Information"
+    $script:ScanStartBox.Text="00";$script:ScanEndBox.Text="99"
     $script:ScanStartBox.Focus()
+    Set-Status "Range suffixes reset to 00–99."
 })
 $script:CancelScanButton.Add_Click({$script:ScanCancelled=$true;Set-Status "Cancelling scan..."})
 $script:ShowAllNumbersCheck.Add_CheckedChanged({Refresh-ScanGrid})
