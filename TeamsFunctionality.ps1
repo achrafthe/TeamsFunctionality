@@ -554,41 +554,77 @@ function Scan-PhoneNumberRange {
     }
 }
 
-function Scan-TenantNumberInventory {
+function Complete-TenantInventory {
+    param([string]$Message,[bool]$IsError=$false)
+    if($script:InventoryTimer){$script:InventoryTimer.Stop()}
+    $script:ScanProgress.Style=[Windows.Forms.ProgressBarStyle]::Blocks
+    $script:ScanProgress.Visible=$false
+    $script:ScanButton.Enabled=$true;$script:ScanCustomButton.Enabled=$true
+    $script:TenantInventoryButton.Enabled=$true;$script:CancelScanButton.Enabled=$false
+    Update-ScanSummary
+    $script:ScanProgressLabel.Text=$Message
+    if($IsError){Set-Status "Tenant inventory failed.";Write-Log $Message "ERROR";Show-Message $Message "Inventory Error" "Error"}
+    elseif($script:ScanCancelled){Set-Status "Inventory load cancelled.";Write-Log $Message "WARN"}
+    else{Set-Status "Tenant inventory loaded.";Write-Log $Message}
+    $script:InventoryState=$null
+}
+
+function Invoke-TenantInventoryTick {
+    if(-not $script:InventoryState){if($script:InventoryTimer){$script:InventoryTimer.Stop()};return}
+    if($script:ScanCancelled){
+        Complete-TenantInventory "Cancelled after loading $($script:InventoryState.Loaded) numbers."
+        return
+    }
+    try {
+        $state=$script:InventoryState
+        if($state.PageIndex -ge $state.Page.Count){
+            if($state.Page.Count -gt 0){$state.Skip += $state.Page.Count}
+            if($state.Page.Count -lt 100){
+                Complete-TenantInventory "Loaded $($state.Loaded) tenant numbers beginning with $($state.Prefix)."
+                return
+            }
+            $script:ScanProgressLabel.Text="Requesting next Teams page (loaded $($state.Loaded))..."
+            Set-Status "Loading next tenant inventory page..."
+            $state.Page=@(Get-CsPhoneNumberAssignment -TelephoneNumberStartsWith $state.Prefix -Skip $state.Skip -Top 100 -ErrorAction Stop)
+            $state.PageIndex=0
+            if($state.Page.Count -eq 0){
+                Complete-TenantInventory "Loaded $($state.Loaded) tenant numbers beginning with $($state.Prefix)."
+                return
+            }
+        }
+        $a=$state.Page[$state.PageIndex]
+        $state.PageIndex++
+        $number=[string]$a.TelephoneNumber;$status=[string]$a.PstnAssignmentStatus;$target=[string]$a.AssignedPstnTargetId
+        if($status -eq "Unassigned"){$rowState="Available";$owner=""}
+        elseif($target -or $status -match "Assigned"){$rowState="Assigned";$owner=Get-PhoneNumberOwner $a}
+        else{$rowState="Other / Unverified";$owner=""}
+        $detail="Status: $status | Type: $($a.NumberType) | Country: $($a.IsoCountryCode)"
+        $item=[pscustomobject]@{Number=$number;State=$rowState;Owner=$owner;Details=$detail;NumberType=[string]$a.NumberType;Country=[string]$a.IsoCountryCode}
+        $script:ScanResults.Add($item);Add-ScanGridRow $item;$state.Loaded++
+        if(($state.Loaded % 10) -eq 0){Update-ScanSummary}
+        $script:ScanProgressLabel.Text="Loaded $($state.Loaded) tenant numbers...";Set-Status "Loaded $($state.Loaded) tenant numbers..."
+    } catch {
+        Complete-TenantInventory "Could not load the tenant number inventory: $($_.Exception.Message)" $true
+    }
+}
+
+function Start-TenantNumberInventory {
     if(-not (Require-TeamsConnection)){return}
     $prefix=Normalize-PhoneNumber $script:CountryCodeBox.Text
-    if(-not $prefix -or $prefix -notmatch "^\+?\d+$"){Show-Message "Enter a valid country code or number prefix, for example +212, in the Prefix / Country Code field." "Prefix Required" "Warning";return}
-    if(-not (Confirm-Action "Load phone numbers already present in this Teams tenant that start with $prefix?`n`nThe query is paged in batches of up to 1,000 records. This does not enumerate unallocated numbers outside your tenant." "Confirm Tenant Inventory")){return}
-    $script:ScanCancelled=$false; $script:ScanResults.Clear(); $script:ScanGrid.Rows.Clear()
-    $script:ScanButton.Enabled=$false; $script:ScanCustomButton.Enabled=$false; $script:TenantInventoryButton.Enabled=$false; $script:CancelScanButton.Enabled=$true
-    $script:ScanProgress.Style=[Windows.Forms.ProgressBarStyle]::Marquee; $script:ScanProgress.Visible=$true
-    $script:ScanProgressLabel.Text="Loading tenant phone number inventory..."; Set-Status "Loading tenant number inventory..."; Write-Log "Loading tenant phone number inventory for prefix $prefix"
-    $skip=0; $loaded=0; $failed=$false
-    try {
-        do {
-            [Windows.Forms.Application]::DoEvents(); if($script:ScanCancelled){break}
-            $page=@(Get-CsPhoneNumberAssignment -TelephoneNumberStartsWith $prefix -Skip $skip -Top 1000 -ErrorAction Stop)
-            foreach($a in $page){
-                if($script:ScanCancelled){break}
-                $number=[string]$a.TelephoneNumber; $status=[string]$a.PstnAssignmentStatus; $target=[string]$a.AssignedPstnTargetId
-                if($status -eq "Unassigned"){$state="Available";$owner=""}
-                elseif($target -or $status -match "Assigned"){$state="Assigned";$owner=Get-PhoneNumberOwner $a}
-                else{$state="Other / Unverified";$owner=""}
-                $detail="Status: $status | Type: $($a.NumberType) | Country: $($a.IsoCountryCode)"
-                $item=[pscustomobject]@{Number=$number;State=$state;Owner=$owner;Details=$detail;NumberType=[string]$a.NumberType;Country=[string]$a.IsoCountryCode}
-                $script:ScanResults.Add($item); Add-ScanGridRow $item; $loaded++
-            }
-            $skip += $page.Count
-            $script:ScanProgressLabel.Text="Loaded $loaded tenant numbers (page size: $($page.Count))"; Set-Status "Loaded $loaded tenant numbers..."
-        } while($page.Count -eq 1000 -and -not $script:ScanCancelled)
-    } catch {$failed=$true; Write-Log "Tenant inventory query failed: $_" "ERROR"; Show-Message "Could not load the tenant number inventory:`n$_" "Inventory Error" "Error"}
-    finally {
-        $script:ScanProgress.Style=[Windows.Forms.ProgressBarStyle]::Blocks; $script:ScanProgress.Visible=$false
-        $script:ScanButton.Enabled=$true; $script:ScanCustomButton.Enabled=$true; $script:TenantInventoryButton.Enabled=$true; $script:CancelScanButton.Enabled=$false
-        Update-ScanSummary
-        if($script:ScanCancelled){Set-Status "Inventory load cancelled."; $script:ScanProgressLabel.Text="Cancelled after loading $loaded numbers."}
-        elseif(-not $failed){Set-Status "Tenant inventory loaded."; $script:ScanProgressLabel.Text="Loaded $loaded tenant numbers beginning with $prefix."; Write-Log "Tenant inventory complete: $loaded numbers matched $prefix"}
+    if(-not $prefix -or $prefix -notmatch "^\+?\d+$"){Show-Message "Enter a valid country code or number prefix, for example +212." "Prefix Required" "Warning";return}
+    if(-not (Confirm-Action ("Load phone numbers already present in this Teams tenant that start with $prefix?" + [Environment]::NewLine + "The inventory is loaded in small pages. This does not enumerate unallocated numbers outside your tenant.") "Confirm Tenant Inventory")){return}
+    $script:ScanCancelled=$false;$script:ScanResults.Clear();$script:ScanGrid.Rows.Clear()
+    $script:ScanButton.Enabled=$false;$script:ScanCustomButton.Enabled=$false
+    $script:TenantInventoryButton.Enabled=$false;$script:CancelScanButton.Enabled=$true
+    $script:ScanProgress.Style=[Windows.Forms.ProgressBarStyle]::Marquee;$script:ScanProgress.Visible=$true
+    $script:ScanProgressLabel.Text="Starting tenant inventory...";Set-Status "Starting tenant inventory...";Write-Log "Starting tenant phone number inventory for prefix $prefix"
+    $script:InventoryState=[pscustomobject]@{Prefix=$prefix;Skip=0;Page=@();PageIndex=0;Loaded=0}
+    if(-not $script:InventoryTimer){
+        $script:InventoryTimer=New-Object Windows.Forms.Timer
+        $script:InventoryTimer.Interval=35
+        $script:InventoryTimer.Add_Tick({Invoke-TenantInventoryTick})
     }
+    $script:InventoryTimer.Start()
 }
 function Recheck-UnverifiedNumbers {
     if(-not (Require-TeamsConnection)){return}
@@ -1114,6 +1150,28 @@ $statusStrip=New-Object Windows.Forms.StatusStrip;$statusStrip.Dock=[Windows.For
 [void]$statusStrip.Items.Add($script:StatusLabel);$statusPanel.Controls.Add($statusStrip)
 
 # =====================================================================
+# Responsive scanner layout: stretch sections and grid with the tab page.
+$scannerInfo.Anchor=[Windows.Forms.AnchorStyles]::Top -bor [Windows.Forms.AnchorStyles]::Left -bor [Windows.Forms.AnchorStyles]::Right
+$scannerRefGroup.Anchor=[Windows.Forms.AnchorStyles]::Top -bor [Windows.Forms.AnchorStyles]::Left -bor [Windows.Forms.AnchorStyles]::Right
+$scanOptions.Anchor=[Windows.Forms.AnchorStyles]::Top -bor [Windows.Forms.AnchorStyles]::Left -bor [Windows.Forms.AnchorStyles]::Right
+$resultsGroup.Anchor=[Windows.Forms.AnchorStyles]::Top -bor [Windows.Forms.AnchorStyles]::Bottom -bor [Windows.Forms.AnchorStyles]::Left -bor [Windows.Forms.AnchorStyles]::Right
+$script:ScanGrid.Anchor=[Windows.Forms.AnchorStyles]::Top -bor [Windows.Forms.AnchorStyles]::Bottom -bor [Windows.Forms.AnchorStyles]::Left -bor [Windows.Forms.AnchorStyles]::Right
+foreach($control in @($script:ScanTotalLabel,$script:ScanAssignedLabel,$script:ScanAvailableLabel,$script:ScanOtherLabel,$script:ScanProgressLabel)){
+    $control.Anchor=[Windows.Forms.AnchorStyles]::Bottom -bor [Windows.Forms.AnchorStyles]::Left
+}
+foreach($control in @($script:RecheckScanButton,$script:ExportScanButton,$script:ClearScanButton)){
+    $control.Anchor=[Windows.Forms.AnchorStyles]::Bottom -bor [Windows.Forms.AnchorStyles]::Right
+}
+$script:ScanProgress.Anchor=[Windows.Forms.AnchorStyles]::Bottom -bor [Windows.Forms.AnchorStyles]::Left -bor [Windows.Forms.AnchorStyles]::Right
+$script:ExportScanButton.Left=$resultsGroup.ClientSize.Width-260
+$script:ClearScanButton.Left=$resultsGroup.ClientSize.Width-135
+$script:RecheckScanButton.Left=$resultsGroup.ClientSize.Width-400
+$script:ScanProgress.Width=$resultsGroup.ClientSize.Width-45
+$script:ScanGrid.Width=$resultsGroup.ClientSize.Width-30
+$script:ScanGrid.Height=$resultsGroup.ClientSize.Height-135
+$script:ScanProgress.Top=$resultsGroup.ClientSize.Height-60
+$script:ScanProgressLabel.Top=$resultsGroup.ClientSize.Height-35
+
 # EVENT HANDLERS
 # =====================================================================
 
@@ -1236,7 +1294,7 @@ $script:ScanCustomButton.Add_Click({
 })
 $script:CancelScanButton.Add_Click({$script:ScanCancelled=$true;Set-Status "Cancelling scan..."})
 $script:ShowAllNumbersCheck.Add_CheckedChanged({Refresh-ScanGrid})
-$script:TenantInventoryButton.Add_Click({Scan-TenantNumberInventory})
+$script:TenantInventoryButton.Add_Click({Start-TenantNumberInventory})
 $script:RecheckScanButton.Add_Click({Recheck-UnverifiedNumbers})
 $script:ExportScanButton.Add_Click({Export-ScanResults})
 $script:ClearScanButton.Add_Click({
