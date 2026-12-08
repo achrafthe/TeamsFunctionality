@@ -1165,6 +1165,7 @@ foreach($control in @($script:RecheckScanButton,$script:ExportScanButton,$script
     $control.Anchor=[Windows.Forms.AnchorStyles]::Bottom -bor [Windows.Forms.AnchorStyles]::Right
 }
 $script:ScanProgress.Anchor=[Windows.Forms.AnchorStyles]::Bottom -bor [Windows.Forms.AnchorStyles]::Left -bor [Windows.Forms.AnchorStyles]::Right
+$script:ShowAllNumbersCheck.Anchor=[Windows.Forms.AnchorStyles]::Top -bor [Windows.Forms.AnchorStyles]::Right
 $script:ExportScanButton.Left=$resultsGroup.ClientSize.Width-260
 $script:ClearScanButton.Left=$resultsGroup.ClientSize.Width-135
 $script:RecheckScanButton.Left=$resultsGroup.ClientSize.Width-400
