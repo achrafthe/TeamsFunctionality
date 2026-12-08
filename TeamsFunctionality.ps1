@@ -1018,7 +1018,7 @@ $script:ScanEndBox=New-TextBox 760 30 180 "99";$scanOptions.Controls.Add($script
 $script:ScanButton=New-Button "Scan Range" 120 77 135 34 $script:C.Green;$scanOptions.Controls.Add($script:ScanButton)
 $script:ScanCustomButton=New-Button "Custom Range" 265 77 135 34;$scanOptions.Controls.Add($script:ScanCustomButton)
 $script:CancelScanButton=New-Button "Cancel Scan" 410 77 115 34 $script:C.Red;$script:CancelScanButton.Enabled=$false;$scanOptions.Controls.Add($script:CancelScanButton)
-$script:TenantInventoryButton=New-Button "Tenant Number Inventory" 550 77 205 34;$scanOptions.Controls.Add($script:TenantInventoryButton) +
+$script:TenantInventoryButton=New-Button "Tenant Number Inventory" 550 77 205 34;$scanOptions.Controls.Add($script:TenantInventoryButton)
 $script:ShowAllNumbersCheck=New-Object Windows.Forms.CheckBox
 $script:ShowAllNumbersCheck.Text="Show all numbers, including assigned and unverified"
 $script:ShowAllNumbersCheck.Location=[Drawing.Point]::new(550,113);$script:ShowAllNumbersCheck.Size=[Drawing.Size]::new(430,25)
@@ -1190,7 +1190,7 @@ $script:ScanButton.Add_Click({
 $script:ScanCustomButton.Add_Click({
     $base=Normalize-PhoneNumber $script:ScanBaseBox.Text; if(-not $base){$base="+212"}
     $script:ScanBaseBox.Text=$base
-    [void][Microsoft.VisualBasic.Interaction]::MsgBox("Edit the Prefix / Country Code, Start Suffix and End Suffix fields, then click Scan Range.","OKOnly,Information","Manual Range")
+    Show-Message "Edit the Prefix / Country Code, Start Suffix and End Suffix fields, then click Scan Range." "Manual Range" "Information"
     $script:ScanStartBox.Focus()
 })
 $script:CancelScanButton.Add_Click({$script:ScanCancelled=$true;Set-Status "Cancelling scan..."})
