@@ -577,16 +577,18 @@ function Invoke-TenantInventoryTick {
     }
     try {
         $state=$script:InventoryState
-        if($state.PageIndex -ge $state.Page.Count){
-            if($state.Page.Count -gt 0){$state.Skip += $state.Page.Count}
-            if($state.Page.Count -lt 100){
-                Complete-TenantInventory "Loaded $($state.Loaded) tenant numbers beginning with $($state.Prefix)."
-                return
+        if(-not $state.HasPage -or $state.PageIndex -ge $state.Page.Count){
+            if($state.HasPage){
+                if($state.Page.Count -gt 0){$state.Skip += $state.Page.Count}
+                if($state.Page.Count -lt 100){
+                    Complete-TenantInventory "Loaded $($state.Loaded) tenant numbers beginning with $($state.Prefix)."
+                    return
+                }
             }
             $script:ScanProgressLabel.Text="Requesting next Teams page (loaded $($state.Loaded))..."
             Set-Status "Loading next tenant inventory page..."
             $state.Page=@(Get-CsPhoneNumberAssignment -TelephoneNumberStartsWith $state.Prefix -Skip $state.Skip -Top 100 -ErrorAction Stop)
-            $state.PageIndex=0
+            $state.PageIndex=0;$state.HasPage=$true
             if($state.Page.Count -eq 0){
                 Complete-TenantInventory "Loaded $($state.Loaded) tenant numbers beginning with $($state.Prefix)."
                 return
@@ -618,7 +620,7 @@ function Start-TenantNumberInventory {
     $script:TenantInventoryButton.Enabled=$false;$script:CancelScanButton.Enabled=$true
     $script:ScanProgress.Style=[Windows.Forms.ProgressBarStyle]::Marquee;$script:ScanProgress.Visible=$true
     $script:ScanProgressLabel.Text="Starting tenant inventory...";Set-Status "Starting tenant inventory...";Write-Log "Starting tenant phone number inventory for prefix $prefix"
-    $script:InventoryState=[pscustomobject]@{Prefix=$prefix;Skip=0;Page=@();PageIndex=0;Loaded=0}
+    $script:InventoryState=[pscustomobject]@{Prefix=$prefix;Skip=0;Page=@();PageIndex=0;Loaded=0;HasPage=$false}
     if(-not $script:InventoryTimer){
         $script:InventoryTimer=New-Object Windows.Forms.Timer
         $script:InventoryTimer.Interval=35
