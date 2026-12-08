@@ -572,7 +572,7 @@ function Scan-TenantNumberInventory {
                 if($script:ScanCancelled){break}
                 $number=[string]$a.TelephoneNumber; $status=[string]$a.PstnAssignmentStatus; $target=[string]$a.AssignedPstnTargetId
                 if($status -eq "Unassigned"){$state="Available";$owner=""}
-                elseif($target -or $status -match "Assigned"){$state="Assigned";$owner=$target}
+                elseif($target -or $status -match "Assigned"){$state="Assigned";$owner=Get-PhoneNumberOwner $a}
                 else{$state="Other / Unverified";$owner=""}
                 $detail="Status: $status | Type: $($a.NumberType) | Country: $($a.IsoCountryCode)"
                 $item=[pscustomobject]@{Number=$number;State=$state;Owner=$owner;Details=$detail;NumberType=[string]$a.NumberType;Country=[string]$a.IsoCountryCode}
