@@ -253,12 +253,21 @@ function Set-TeamsTheme {
     while($queue.Count -gt 0){
         $control=$queue.Dequeue()
         foreach($child in $control.Controls){$queue.Enqueue($child)}
-        if($control -is [Windows.Forms.TabPage] -or $control -is [Windows.Forms.Panel] -or $control -is [Windows.Forms.GroupBox]){
-            $control.BackColor=if($control -eq $header){$p.Panel}else{$p.Form}
-            if($control -is [Windows.Forms.GroupBox]){$control.ForeColor=$p.Accent}
+        if($control -is [Windows.Forms.TabPage]){
+            $control.BackColor=$p.Form
+        }
+        elseif($control -is [Windows.Forms.Panel]){
+            if($control -eq $header -or $control.Tag -eq "DashboardCard"){$control.BackColor=$p.Panel}
+            elseif($control -eq $cp -or $control -eq $statusPanel){$control.BackColor=$p.Surface}
+            else{$control.BackColor=$p.Form}
+        }
+        elseif($control -is [Windows.Forms.GroupBox]){
+            $control.BackColor=$p.Form
+            $control.ForeColor=$p.Accent
         }
         elseif($control -is [Windows.Forms.TextBox] -or $control -is [Windows.Forms.ComboBox] -or $control -is [Windows.Forms.ListBox] -or $control -is [Windows.Forms.CheckedListBox]){
             $control.BackColor=$p.Input; $control.ForeColor=$p.Text
+            if($control -is [Windows.Forms.ComboBox]){$control.FlatStyle=[Windows.Forms.FlatStyle]::Flat}
         }
         elseif($control -is [Windows.Forms.DataGridView]){
             $control.BackgroundColor=$p.Input; $control.GridColor=$p.Border
@@ -282,8 +291,13 @@ function Set-TeamsTheme {
             $control.ForeColor=$p.Text; $control.BackColor=[Drawing.Color]::Transparent
         }
         elseif($control -is [Windows.Forms.Label]){
-            $control.ForeColor=$p.Text
-            if($control.Text -match 'No .*loaded|not loaded|Checking|Ready|Range is derived'){$control.ForeColor=$p.Muted}
+            if($control.Tag -eq "SectionTitle"){$control.ForeColor=$p.Accent}
+            elseif($control -eq $script:ConnectionStatus){$control.ForeColor=if($script:Connected){$p.Accent2}else{$p.Danger}}
+            elseif($control -eq $script:ConnectionInfo){$control.ForeColor=$p.Muted}
+            else{
+                $control.ForeColor=$p.Text
+                if($control.Text -match 'No .*loaded|not loaded|Checking|Ready|Range is derived'){$control.ForeColor=$p.Muted}
+            }
         }
         elseif($control -is [Windows.Forms.TabControl]){
             $control.BackColor=$p.Form; $control.ForeColor=$p.Text
@@ -300,6 +314,7 @@ function Set-TeamsTheme {
     $themePicker.BackColor=$p.Input
     $themePicker.ForeColor=$p.Text
     $form.ResumeLayout($true)
+    if($tabs -and -not $tabs.IsDisposed){$tabs.Invalidate()}
     $form.Refresh()
 }
 
@@ -311,14 +326,14 @@ function New-Label {
     $c=New-Object Windows.Forms.Label
     $c.Text=$Text; $c.Location=[Drawing.Point]::new($X,$Y); $c.Size=[Drawing.Size]::new($Width,$Height)
     $c.ForeColor=$script:C.Text
-    $c.Font=if($Bold){[Drawing.Font]::new("Segoe UI",9,[Drawing.FontStyle]::Bold)}else{[Drawing.Font]::new("Segoe UI",9)}
+    $c.Font=if($Bold){[Drawing.Font]::new("Segoe UI",9.5,[Drawing.FontStyle]::Bold)}else{[Drawing.Font]::new("Segoe UI",9.5)}
     return $c
 }
 function New-TextBox {
     param([int]$X,[int]$Y,[int]$Width,[string]$Text="",[bool]$ReadOnly=$false)
     $c=New-Object Windows.Forms.TextBox
     $c.Location=[Drawing.Point]::new($X,$Y); $c.Size=[Drawing.Size]::new($Width,27)
-    $c.Text=$Text; $c.ReadOnly=$ReadOnly; $c.Font=[Drawing.Font]::new("Segoe UI",9)
+    $c.Text=$Text; $c.ReadOnly=$ReadOnly; $c.Font=[Drawing.Font]::new("Segoe UI",9.5)
     $c.BorderStyle=[Windows.Forms.BorderStyle]::FixedSingle
     $c.BackColor=if($ReadOnly){[Drawing.Color]::FromArgb(240,243,246)}else{[Drawing.Color]::White}
     return $c
@@ -329,7 +344,7 @@ function New-Button {
     $b.Text=$Text; $b.Location=[Drawing.Point]::new($X,$Y); $b.Size=[Drawing.Size]::new($Width,$Height)
     $b.FlatStyle=[Windows.Forms.FlatStyle]::Flat; $b.FlatAppearance.BorderSize=0
     $b.BackColor=if($Color -eq [Drawing.Color]::Empty){$script:C.Blue}else{$Color}
-    $b.ForeColor=[Drawing.Color]::White; $b.Font=[Drawing.Font]::new("Segoe UI",9,[Drawing.FontStyle]::Bold)
+    $b.ForeColor=[Drawing.Color]::White; $b.Font=[Drawing.Font]::new("Segoe UI Semibold",9.5,[Drawing.FontStyle]::Bold)
     $b.Cursor=[Windows.Forms.Cursors]::Hand
     return $b
 }
@@ -337,7 +352,12 @@ function New-Combo {
     param([int]$X,[int]$Y,[int]$Width)
     $c=New-Object Windows.Forms.ComboBox
     $c.Location=[Drawing.Point]::new($X,$Y); $c.Size=[Drawing.Size]::new($Width,27)
-    $c.DropDownStyle=[Windows.Forms.ComboBoxStyle]::DropDown; $c.Font=[Drawing.Font]::new("Segoe UI",9)
+    $c.DropDownStyle=[Windows.Forms.ComboBoxStyle]::DropDown
+    $c.FlatStyle=[Windows.Forms.FlatStyle]::Flat
+    $c.Font=[Drawing.Font]::new("Segoe UI",9.5)
+    $c.BackColor=$script:C.Input
+    $c.ForeColor=$script:C.Text
+    $c.IntegralHeight=$false
     return $c
 }
 function New-Group {
@@ -921,423 +941,670 @@ function Apply-AllSettings {
 }
 
 # =====================================================================
-# MAIN FORM
+# MODERN DASHBOARD UI
+# The original Teams provisioning, phone scanning, assignment and queue
+# functions above are intentionally kept separate from this presentation.
 # =====================================================================
+
+function New-DashboardCard {
+    param([string]$Title)
+    $card=New-Object Windows.Forms.Panel
+    $card.Dock=[Windows.Forms.DockStyle]::Fill
+    $card.Margin=[Windows.Forms.Padding]::new(6)
+    $card.BorderStyle=[Windows.Forms.BorderStyle]::FixedSingle
+    $card.Tag="DashboardCard"
+    $titleLabel=New-Label $Title 14 8 600 24 $true
+    $titleLabel.Tag="SectionTitle"
+    $titleLabel.Font=[Drawing.Font]::new("Segoe UI Semibold",9,[Drawing.FontStyle]::Bold)
+    $card.Controls.Add($titleLabel)
+    return $card
+}
+
+function New-DashboardLayout {
+    param([int]$Rows)
+    $layout=New-Object Windows.Forms.TableLayoutPanel
+    $layout.Dock=[Windows.Forms.DockStyle]::Fill
+    $layout.Margin=[Windows.Forms.Padding]::Empty
+    $layout.Padding=[Windows.Forms.Padding]::new(8)
+    $layout.ColumnCount=1
+    $layout.ColumnStyles.Clear()
+    [void]$layout.ColumnStyles.Add([Windows.Forms.ColumnStyle]::new([Windows.Forms.SizeType]::Percent,100))
+    $layout.RowCount=$Rows
+    $layout.GrowStyle=[Windows.Forms.TableLayoutPanelGrowStyle]::FixedSize
+    return $layout
+}
+
 $form=New-Object Windows.Forms.Form
-$form.Text="DFDS | Teams Voice Provisioning"
-$form.Size=[Drawing.Size]::new(1180,960)
-$form.MinimumSize=[Drawing.Size]::new(1050,820)
-$form.StartPosition="CenterScreen"
+$form.Text="DFDS | Teams Voice Operations"
+$form.Size=[Drawing.Size]::new(1440,900)
+$form.MinimumSize=[Drawing.Size]::new(1100,700)
+$form.StartPosition=[Windows.Forms.FormStartPosition]::CenterScreen
 $form.BackColor=$script:C.Background
+$form.ForeColor=$script:C.Text
 $form.Font=[Drawing.Font]::new("Segoe UI",9)
 $form.AutoScaleMode=[Windows.Forms.AutoScaleMode]::Dpi
+$form.WindowState=[Windows.Forms.FormWindowState]::Maximized
+$form.KeyPreview=$true
 
+# Main application frame: brand header, connection toolbar, workspace and status.
 $root=New-Object Windows.Forms.TableLayoutPanel
-$root.Dock=[Windows.Forms.DockStyle]::Fill; $root.ColumnCount=1; $root.RowCount=4
-$root.Margin=[Windows.Forms.Padding]::Empty; $root.Padding=[Windows.Forms.Padding]::Empty
+$root.Dock=[Windows.Forms.DockStyle]::Fill
+$root.Margin=[Windows.Forms.Padding]::Empty
+$root.Padding=[Windows.Forms.Padding]::Empty
+$root.ColumnCount=1
+$root.RowCount=4
 [void]$root.ColumnStyles.Add([Windows.Forms.ColumnStyle]::new([Windows.Forms.SizeType]::Percent,100))
-[void]$root.RowStyles.Add([Windows.Forms.RowStyle]::new([Windows.Forms.SizeType]::Absolute,76))
-[void]$root.RowStyles.Add([Windows.Forms.RowStyle]::new([Windows.Forms.SizeType]::Absolute,78))
+[void]$root.RowStyles.Add([Windows.Forms.RowStyle]::new([Windows.Forms.SizeType]::Absolute,68))
+[void]$root.RowStyles.Add([Windows.Forms.RowStyle]::new([Windows.Forms.SizeType]::Absolute,72))
 [void]$root.RowStyles.Add([Windows.Forms.RowStyle]::new([Windows.Forms.SizeType]::Percent,100))
-[void]$root.RowStyles.Add([Windows.Forms.RowStyle]::new([Windows.Forms.SizeType]::Absolute,25))
+[void]$root.RowStyles.Add([Windows.Forms.RowStyle]::new([Windows.Forms.SizeType]::Absolute,28))
 $form.Controls.Add($root)
 
-# Header
+# Brand header and live theme selector.
 $header=New-Object Windows.Forms.Panel
-$header.Dock=[Windows.Forms.DockStyle]::Fill; $header.BackColor=$script:C.Navy
+$header.Dock=[Windows.Forms.DockStyle]::Fill
+$header.BackColor=$script:C.Navy
 $root.Controls.Add($header,0,0)
-$ht=New-Label "DFDS  |  Teams Voice Provisioning" 22 10 800 34 $true
-$ht.Font=[Drawing.Font]::new("Segoe UI",17,[Drawing.FontStyle]::Bold);$ht.ForeColor=[Drawing.Color]::White
-$header.Controls.Add($ht)
-$hs=New-Label "Reference-based configuration  •  Phone number management  •  Call Queues" 24 46 900 20
-$hs.ForeColor=[Drawing.Color]::FromArgb(225,239,249);$header.Controls.Add($hs)
 
-# Live theme selector
-$themeLabel=New-Label "THEME" 905 13 55 20 $true
-$themeLabel.ForeColor=[Drawing.Color]::FromArgb(225,239,249)
+$brand=New-Label "DFDS" 20 10 76 34 $true
+$brand.Font=[Drawing.Font]::new("Segoe UI Semibold",18,[Drawing.FontStyle]::Bold)
+$brand.ForeColor=[Drawing.Color]::White
+$header.Controls.Add($brand)
+
+$ht=New-Label "Teams Voice Operations" 103 9 650 30 $true
+$ht.Font=[Drawing.Font]::new("Segoe UI Semibold",16,[Drawing.FontStyle]::Bold)
+$ht.ForeColor=[Drawing.Color]::White
+$header.Controls.Add($ht)
+
+$hs=New-Label "Provision users  |  Manage numbers  |  Administer call queues" 105 39 700 18
+$hs.ForeColor=[Drawing.Color]::FromArgb(220,232,244)
+$header.Controls.Add($hs)
+
+$themeLabel=New-Label "APPEARANCE" 0 17 88 20 $true
+$themeLabel.ForeColor=[Drawing.Color]::White
+$themeLabel.Anchor=[Windows.Forms.AnchorStyles]::Top -bor [Windows.Forms.AnchorStyles]::Right
 $header.Controls.Add($themeLabel)
+
 $themePicker=New-Object Windows.Forms.ComboBox
-$themePicker.Location=[Drawing.Point]::new(960,10);$themePicker.Size=[Drawing.Size]::new(190,28)
 $themePicker.DropDownStyle=[Windows.Forms.ComboBoxStyle]::DropDownList
 $themePicker.Font=[Drawing.Font]::new("Segoe UI",9)
-foreach($themeName in $script:ThemePalettes.Keys){[void]$themePicker.Items.Add($themeName)}
+$themePicker.Size=[Drawing.Size]::new(190,28)
+$themePicker.Anchor=[Windows.Forms.AnchorStyles]::Top -bor [Windows.Forms.AnchorStyles]::Right
+foreach($themeName in ($script:ThemePalettes.Keys | Sort-Object)){[void]$themePicker.Items.Add($themeName)}
 $themePicker.SelectedItem=$script:ActiveTheme
 $header.Controls.Add($themePicker)
 
-# Connection bar
+# Persistent Microsoft Teams connection toolbar.
 $cp=New-Object Windows.Forms.Panel
-$cp.Dock=[Windows.Forms.DockStyle]::Fill;$cp.BackColor=[Drawing.Color]::White
-$cp.Padding=[Windows.Forms.Padding]::new(15,8,15,5);$root.Controls.Add($cp,0,1)
-$cp.Controls.Add((New-Label "Admin UPN" 15 9 85))
-$script:AdminUpnBox=New-TextBox 105 6 250 "azadm@dfds.com";$cp.Controls.Add($script:AdminUpnBox)
+$cp.Dock=[Windows.Forms.DockStyle]::Fill
+$cp.BackColor=$script:C.Surface
+$cp.Padding=[Windows.Forms.Padding]::new(18,5,18,4)
+$root.Controls.Add($cp,0,1)
+
+$cp.Controls.Add((New-Label "ADMIN UPN" 18 11 82 22 $true))
+$script:AdminUpnBox=New-TextBox 105 7 250 "azadm@dfds.com"
+$cp.Controls.Add($script:AdminUpnBox)
+
 $script:DeviceAuthCheck=New-Object Windows.Forms.CheckBox
-$script:DeviceAuthCheck.Text="Device Authentication";$script:DeviceAuthCheck.Location=[Drawing.Point]::new(370,9)
-$script:DeviceAuthCheck.Size=[Drawing.Size]::new(175,24);$script:DeviceAuthCheck.Checked=$true;$cp.Controls.Add($script:DeviceAuthCheck)
-$script:ConnectButton=New-Button "Connect" 555 5 110 32;$cp.Controls.Add($script:ConnectButton)
-$script:ConnectionStatus=New-Label "● Not connected" 685 9 160 24 $true
-$script:ConnectionStatus.ForeColor=$script:C.Red;$cp.Controls.Add($script:ConnectionStatus)
-$script:ConnectionInfo=New-Label "Checking existing Teams session..." 15 42 850 20
-$script:ConnectionInfo.ForeColor=$script:C.Muted;$cp.Controls.Add($script:ConnectionInfo)
+$script:DeviceAuthCheck.Text="Use device authentication"
+$script:DeviceAuthCheck.Location=[Drawing.Point]::new(372,10)
+$script:DeviceAuthCheck.Size=[Drawing.Size]::new(190,24)
+$script:DeviceAuthCheck.Checked=$true
+$cp.Controls.Add($script:DeviceAuthCheck)
 
-# Tabs
+$script:ConnectButton=New-Button "Connect to Teams" 565 5 150 36
+$cp.Controls.Add($script:ConnectButton)
+
+$script:ConnectionStatus=New-Label "● Not connected" 735 10 170 24 $true
+$script:ConnectionStatus.ForeColor=$script:C.Red
+$cp.Controls.Add($script:ConnectionStatus)
+
+$script:ConnectionInfo=New-Label "Checking for an existing Microsoft Teams session..." 18 43 1000 18
+$script:ConnectionInfo.ForeColor=$script:C.Muted
+$cp.Controls.Add($script:ConnectionInfo)
+
+# Workspace navigation.
 $tabs=New-Object Windows.Forms.TabControl
-$tabs.Dock=[Windows.Forms.DockStyle]::Fill;$tabs.Font=[Drawing.Font]::new("Segoe UI",9);$root.Controls.Add($tabs,0,2)
-$provisionTab=New-Object Windows.Forms.TabPage;$provisionTab.Text="User Provisioning";$provisionTab.BackColor=$script:C.Background;$provisionTab.AutoScroll=$true;[void]$tabs.TabPages.Add($provisionTab)
-$scannerTab=New-Object Windows.Forms.TabPage;$scannerTab.Text="Phone Number Scanner";$scannerTab.BackColor=$script:C.Background;$scannerTab.AutoScroll=$true;[void]$tabs.TabPages.Add($scannerTab)
-$queueTab=New-Object Windows.Forms.TabPage;$queueTab.Text="Call Queues";$queueTab.BackColor=$script:C.Background;$queueTab.AutoScroll=$true;[void]$tabs.TabPages.Add($queueTab)
+$tabs.Dock=[Windows.Forms.DockStyle]::Fill
+$tabs.Font=[Drawing.Font]::new("Segoe UI Semibold",9,[Drawing.FontStyle]::Bold)
+$tabs.Padding=[Drawing.Point]::new(18,8)
+$tabs.SizeMode=[Windows.Forms.TabSizeMode]::Fixed
+$tabs.DrawMode=[Windows.Forms.TabDrawMode]::OwnerDrawFixed
+$tabs.ItemSize=[Drawing.Size]::new(190,34)
+$root.Controls.Add($tabs,0,2)
 
-# Provisioning: reference
-$refGroup=New-Group "1. REFERENCE USER  -  Fetch the user whose voice configuration you want to copy" 15 15 1100 105
-$provisionTab.Controls.Add($refGroup)
-$refGroup.Controls.Add((New-Label "Reference UPN" 18 34 105))
-$script:ReferenceUserBox=New-TextBox 130 30 400;$refGroup.Controls.Add($script:ReferenceUserBox)
-$script:FetchReferenceButton=New-Button "Fetch Reference" 545 28 150 32;$script:FetchReferenceButton.Enabled=$false;$refGroup.Controls.Add($script:FetchReferenceButton)
-$script:ReferenceInfoLabel=New-Label "No reference user loaded. Enter a UPN and click Fetch Reference." 18 69 1050 22
-$script:ReferenceInfoLabel.ForeColor=$script:C.Muted;$refGroup.Controls.Add($script:ReferenceInfoLabel)
+$provisionTab=New-Object Windows.Forms.TabPage
+$provisionTab.Text="  User Provisioning  "
+$provisionTab.BackColor=$script:C.Background
+$provisionTab.Padding=[Windows.Forms.Padding]::Empty
+[void]$tabs.TabPages.Add($provisionTab)
 
-# Provisioning: target and current configuration
-$targetGroup=New-Group "2. TARGET USER  -  Current configuration is shown below after fetching" 15 130 1100 155
-$provisionTab.Controls.Add($targetGroup)
-$targetGroup.Controls.Add((New-Label "Target UPN" 18 34 105))
-$script:TargetUserBox=New-TextBox 130 30 400;$targetGroup.Controls.Add($script:TargetUserBox)
-$script:FetchTargetButton=New-Button "Fetch Target" 545 28 135 32;$script:FetchTargetButton.Enabled=$false;$targetGroup.Controls.Add($script:FetchTargetButton)
-$script:RefreshTargetConfigButton=New-Button "Refresh Configuration" 690 28 190 32
-$script:RefreshTargetConfigButton.Enabled=$false;$targetGroup.Controls.Add($script:RefreshTargetConfigButton)
-$script:TargetInfoLabel=New-Label "No target user loaded." 18 65 1050 22
-$script:TargetInfoLabel.ForeColor=$script:C.Muted;$targetGroup.Controls.Add($script:TargetInfoLabel)
+$scannerTab=New-Object Windows.Forms.TabPage
+$scannerTab.Text="  Number Explorer  "
+$scannerTab.BackColor=$script:C.Background
+$scannerTab.Padding=[Windows.Forms.Padding]::Empty
+[void]$tabs.TabPages.Add($scannerTab)
+
+$queueTab=New-Object Windows.Forms.TabPage
+$queueTab.Text="  Call Queue Management  "
+$queueTab.BackColor=$script:C.Background
+$queueTab.Padding=[Windows.Forms.Padding]::Empty
+[void]$tabs.TabPages.Add($queueTab)
+
+# Draw tabs using the active palette so native white tab headers do not
+# clash with the dark dashboard.
+$tabs.Add_DrawItem({
+    param($sender,$e)
+    $selected=($e.Index -eq $sender.SelectedIndex)
+    $backColor=if($selected){$script:C.Accent}else{$script:C.Panel}
+    $textColor=if($selected){[Drawing.Color]::White}else{$script:C.Text}
+    $backgroundBrush=[Drawing.SolidBrush]::new($backColor)
+    $foregroundBrush=[Drawing.SolidBrush]::new($textColor)
+    $format=[Drawing.StringFormat]::new()
+    try {
+        $format.Alignment=[Drawing.StringAlignment]::Center
+        $format.LineAlignment=[Drawing.StringAlignment]::Center
+        $e.Graphics.FillRectangle($backgroundBrush,$e.Bounds)
+        $tabBounds=[Drawing.RectangleF]::new([single]$e.Bounds.X,[single]$e.Bounds.Y,[single]$e.Bounds.Width,[single]$e.Bounds.Height)
+        $e.Graphics.DrawString($sender.TabPages[$e.Index].Text.Trim(),$sender.Font,$foregroundBrush,$tabBounds,$format)
+        if($selected){
+            $pen=[Drawing.Pen]::new($script:C.Accent2,3)
+            try {$e.Graphics.DrawLine($pen,$e.Bounds.Left+18,$e.Bounds.Bottom-2,$e.Bounds.Right-18,$e.Bounds.Bottom-2)}
+            finally {$pen.Dispose()}
+        }
+    } finally {
+        $format.Dispose()
+        $foregroundBrush.Dispose()
+        $backgroundBrush.Dispose()
+    }
+})
+
+# ---------------------------------------------------------------------
+# USER PROVISIONING WORKSPACE
+# ---------------------------------------------------------------------
+$provisionLayout=New-DashboardLayout -Rows 4
+$provisionLayout.RowStyles.Clear()
+[void]$provisionLayout.RowStyles.Add([Windows.Forms.RowStyle]::new([Windows.Forms.SizeType]::Absolute,178))
+[void]$provisionLayout.RowStyles.Add([Windows.Forms.RowStyle]::new([Windows.Forms.SizeType]::Absolute,245))
+[void]$provisionLayout.RowStyles.Add([Windows.Forms.RowStyle]::new([Windows.Forms.SizeType]::Absolute,104))
+[void]$provisionLayout.RowStyles.Add([Windows.Forms.RowStyle]::new([Windows.Forms.SizeType]::Percent,100))
+$provisionTab.Controls.Add($provisionLayout)
+
+$userCards=New-Object Windows.Forms.TableLayoutPanel
+$userCards.Dock=[Windows.Forms.DockStyle]::Fill
+$userCards.Margin=[Windows.Forms.Padding]::Empty
+$userCards.Padding=[Windows.Forms.Padding]::Empty
+$userCards.ColumnCount=2
+$userCards.RowCount=1
+[void]$userCards.ColumnStyles.Add([Windows.Forms.ColumnStyle]::new([Windows.Forms.SizeType]::Percent,50))
+[void]$userCards.ColumnStyles.Add([Windows.Forms.ColumnStyle]::new([Windows.Forms.SizeType]::Percent,50))
+[void]$userCards.RowStyles.Add([Windows.Forms.RowStyle]::new([Windows.Forms.SizeType]::Percent,100))
+$provisionLayout.Controls.Add($userCards,0,0)
+
+# Reference user card.
+$refGroup=New-DashboardCard "01  REFERENCE USER"
+$userCards.Controls.Add($refGroup,0,0)
+
+$refGroup.Controls.Add((New-Label "Reference UPN" 15 43 88 24))
+$script:ReferenceUserBox=New-TextBox 105 39 250
+$refGroup.Controls.Add($script:ReferenceUserBox)
+
+$script:FetchReferenceButton=New-Button "Fetch Reference" 365 36 145 34
+$script:FetchReferenceButton.Enabled=$false
+$refGroup.Controls.Add($script:FetchReferenceButton)
+
+$script:ReferenceInfoLabel=New-Label "No reference user loaded. Enter a UPN and fetch the user's voice settings." 15 81 700 22
+$script:ReferenceInfoLabel.ForeColor=$script:C.Muted
+$refGroup.Controls.Add($script:ReferenceInfoLabel)
+
+# Target user card.
+$targetGroup=New-DashboardCard "02  TARGET USER"
+$userCards.Controls.Add($targetGroup,1,0)
+
+$targetGroup.Controls.Add((New-Label "Target UPN" 15 43 75 24))
+$script:TargetUserBox=New-TextBox 92 39 180
+$targetGroup.Controls.Add($script:TargetUserBox)
+
+$script:FetchTargetButton=New-Button "Fetch Target" 285 36 120 34
+$script:FetchTargetButton.Enabled=$false
+$targetGroup.Controls.Add($script:FetchTargetButton)
+
+$script:RefreshTargetConfigButton=New-Button "Refresh Config" 415 36 125 34
+$script:RefreshTargetConfigButton.Enabled=$false
+$targetGroup.Controls.Add($script:RefreshTargetConfigButton)
+
+$script:TargetInfoLabel=New-Label "No target user loaded." 15 72 700 20
+$script:TargetInfoLabel.ForeColor=$script:C.Muted
+$targetGroup.Controls.Add($script:TargetInfoLabel)
+
 $script:TargetConfigBox=New-Object Windows.Forms.TextBox
-$script:TargetConfigBox.Location=[Drawing.Point]::new(18,91);$script:TargetConfigBox.Size=[Drawing.Size]::new(1060,53)
-$script:TargetConfigBox.Multiline=$true;$script:TargetConfigBox.ReadOnly=$true;$script:TargetConfigBox.ScrollBars="Vertical"
-$script:TargetConfigBox.Font=[Drawing.Font]::new("Consolas",8.5);$script:TargetConfigBox.BackColor=[Drawing.Color]::FromArgb(240,243,246)
+$script:TargetConfigBox.Multiline=$true
+$script:TargetConfigBox.ReadOnly=$true
+$script:TargetConfigBox.ScrollBars=[Windows.Forms.ScrollBars]::Vertical
+$script:TargetConfigBox.WordWrap=$true
+$script:TargetConfigBox.Font=[Drawing.Font]::new("Consolas",8.5)
+$script:TargetConfigBox.Location=[Drawing.Point]::new(15,96)
+$script:TargetConfigBox.Size=[Drawing.Size]::new(500,54)
 $targetGroup.Controls.Add($script:TargetConfigBox)
 
-# Policies
-$policyGroup=New-Group "3. VOICE POLICIES  -  Values are copied from the reference user and can be edited" 15 300 1100 300
-$provisionTab.Controls.Add($policyGroup)
+# Voice policies and Apply All options.
+$policyGroup=New-DashboardCard "03  VOICE POLICIES"
+$provisionLayout.Controls.Add($policyGroup,0,1)
+$script:PolicyLabels=@{}
 $pi=0
-foreach($d in $script:PolicyDefinitions) {
-    $column=if($pi -lt 3){0}else{1};$row=if($column -eq 0){$pi}else{$pi-3}
-    $x=if($column -eq 0){20}else{555};$y=32+($row*53)
-    $policyGroup.Controls.Add((New-Label $d.Label $x $y 230))
-    $combo=New-Combo ($x+230) ($y-3) 300;$policyGroup.Controls.Add($combo);$script:PolicyControls[$d.Key]=$combo
+foreach($d in $script:PolicyDefinitions){
+    $label=New-Label $d.Label 0 0 190 24
+    $policyGroup.Controls.Add($label)
+    $script:PolicyLabels[$d.Key]=$label
+    $combo=New-Combo 0 0 250
+    $combo.DropDownStyle=[Windows.Forms.ComboBoxStyle]::DropDown
+    $combo.Anchor=[Windows.Forms.AnchorStyles]::Top -bor [Windows.Forms.AnchorStyles]::Left -bor [Windows.Forms.AnchorStyles]::Right
+    $policyGroup.Controls.Add($combo)
+    $script:PolicyControls[$d.Key]=$combo
     $pi++
 }
+
 $script:EnterpriseVoiceCheck=New-Object Windows.Forms.CheckBox
-$script:EnterpriseVoiceCheck.Text="Reference has Enterprise Voice enabled (informational)"
-$script:EnterpriseVoiceCheck.Location=[Drawing.Point]::new(20,205);$script:EnterpriseVoiceCheck.Size=[Drawing.Size]::new(400,25)
-$script:EnterpriseVoiceCheck.Enabled=$false;$policyGroup.Controls.Add($script:EnterpriseVoiceCheck)
-$script:ApplyPoliciesButton=New-Button "Apply Voice Policies" 20 245 200 35 $script:C.Blue;$policyGroup.Controls.Add($script:ApplyPoliciesButton)
-$script:ApplyAllButton=New-Button "Apply All Settings" 235 245 200 35 $script:C.Green;$policyGroup.Controls.Add($script:ApplyAllButton)
+$script:EnterpriseVoiceCheck.Text="Reference: Enterprise Voice enabled"
+$script:EnterpriseVoiceCheck.Enabled=$false
+$script:EnterpriseVoiceCheck.AutoSize=$false
+$script:EnterpriseVoiceCheck.Font=[Drawing.Font]::new("Segoe UI",9)
+$script:EnterpriseVoiceCheck.Location=[Drawing.Point]::new(15,154)
+$script:EnterpriseVoiceCheck.Size=[Drawing.Size]::new(360,24)
+$policyGroup.Controls.Add($script:EnterpriseVoiceCheck)
+
+$script:ApplyPoliciesButton=New-Button "Apply Policies" 325 161 150 34
+$policyGroup.Controls.Add($script:ApplyPoliciesButton)
+
+$script:ApplyAllButton=New-Button "Apply All Settings" 485 161 165 34 $script:C.Green
+$policyGroup.Controls.Add($script:ApplyAllButton)
+
 $script:IncludePhoneCheck=New-Object Windows.Forms.CheckBox
-$script:IncludePhoneCheck.Text="Include phone assignment";$script:IncludePhoneCheck.Location=[Drawing.Point]::new(455,250)
-$script:IncludePhoneCheck.Size=[Drawing.Size]::new(190,25);$script:IncludePhoneCheck.Checked=$true;$policyGroup.Controls.Add($script:IncludePhoneCheck)
+$script:IncludePhoneCheck.Text="Include phone assignment"
+$script:IncludePhoneCheck.Checked=$true
+$script:IncludePhoneCheck.AutoSize=$false
+$script:IncludePhoneCheck.Font=[Drawing.Font]::new("Segoe UI",9)
+$script:IncludePhoneCheck.Location=[Drawing.Point]::new(15,190)
+$script:IncludePhoneCheck.Size=[Drawing.Size]::new(195,24)
+$policyGroup.Controls.Add($script:IncludePhoneCheck)
+
 $script:IncludeQueuesCheck=New-Object Windows.Forms.CheckBox
-$script:IncludeQueuesCheck.Text="Include selected Call Queues";$script:IncludeQueuesCheck.Location=[Drawing.Point]::new(665,250)
-$script:IncludeQueuesCheck.Size=[Drawing.Size]::new(240,25);$script:IncludeQueuesCheck.Checked=$true;$policyGroup.Controls.Add($script:IncludeQueuesCheck)
+$script:IncludeQueuesCheck.Text="Include selected Call Queues"
+$script:IncludeQueuesCheck.Checked=$true
+$script:IncludeQueuesCheck.AutoSize=$false
+$script:IncludeQueuesCheck.Font=[Drawing.Font]::new("Segoe UI",9)
+$script:IncludeQueuesCheck.Location=[Drawing.Point]::new(220,190)
+$script:IncludeQueuesCheck.Size=[Drawing.Size]::new(250,24)
+$policyGroup.Controls.Add($script:IncludeQueuesCheck)
 
-# Phone assignment
-$phoneGroup=New-Group "4. PHONE NUMBER ASSIGNMENT" 15 615 1100 120;$provisionTab.Controls.Add($phoneGroup)
-$phoneGroup.Controls.Add((New-Label "Phone Number" 18 35 100))
-$script:PhoneNumberBox=New-TextBox 125 31 260;$phoneGroup.Controls.Add($script:PhoneNumberBox)
-$phoneGroup.Controls.Add((New-Label "Number Type" 405 35 85))
-$script:NumberTypeCombo=New-Combo 495 31 165
+# Phone assignment card.
+$phoneGroup=New-DashboardCard "04  PHONE NUMBER ASSIGNMENT"
+$provisionLayout.Controls.Add($phoneGroup,0,2)
+
+$phoneGroup.Controls.Add((New-Label "Phone Number" 15 43 92 24))
+$script:PhoneNumberBox=New-TextBox 110 39 250
+$phoneGroup.Controls.Add($script:PhoneNumberBox)
+
+$phoneGroup.Controls.Add((New-Label "Number Type" 375 43 82 24))
+$script:NumberTypeCombo=New-Combo 460 39 155
+$script:NumberTypeCombo.DropDownStyle=[Windows.Forms.ComboBoxStyle]::DropDownList
 foreach($type in @("CallingPlan","OperatorConnect","DirectRouting")){[void]$script:NumberTypeCombo.Items.Add($type)}
-$script:NumberTypeCombo.SelectedItem="DirectRouting";$phoneGroup.Controls.Add($script:NumberTypeCombo)
-$script:AssignNumberButton=New-Button "Assign Number" 680 29 145 34 $script:C.Green;$phoneGroup.Controls.Add($script:AssignNumberButton)
-$script:OpenScannerButton=New-Button "Open Number Scanner" 845 29 190 34;$phoneGroup.Controls.Add($script:OpenScannerButton)
-$script:ReferencePhoneLabel=New-Label "Reference number: not loaded" 18 76 750 20
-$script:ReferencePhoneLabel.ForeColor=$script:C.Muted;$phoneGroup.Controls.Add($script:ReferencePhoneLabel)
+$script:NumberTypeCombo.SelectedItem="DirectRouting"
+$phoneGroup.Controls.Add($script:NumberTypeCombo)
 
-# Activity log
-$logGroup=New-Group "ACTIVITY LOG" 15 750 1100 130;$provisionTab.Controls.Add($logGroup)
+$script:AssignNumberButton=New-Button "Assign Number" 630 36 140 34 $script:C.Green
+$phoneGroup.Controls.Add($script:AssignNumberButton)
+
+$script:OpenScannerButton=New-Button "Open Number Explorer" 780 36 185 34
+$phoneGroup.Controls.Add($script:OpenScannerButton)
+
+$script:ReferencePhoneLabel=New-Label "Reference number: not loaded" 15 76 850 18
+$script:ReferencePhoneLabel.ForeColor=$script:C.Muted
+$phoneGroup.Controls.Add($script:ReferencePhoneLabel)
+
+# Activity log remains visible on the provisioning workspace.
+$logGroup=New-DashboardCard "ACTIVITY & OPERATION LOG"
+$provisionLayout.Controls.Add($logGroup,0,3)
+
 $script:LogBox=New-Object Windows.Forms.TextBox
-$script:LogBox.Location=[Drawing.Point]::new(12,23);$script:LogBox.Size=[Drawing.Size]::new(1070,95)
-$script:LogBox.Multiline=$true;$script:LogBox.ReadOnly=$true;$script:LogBox.ScrollBars="Vertical"
-$script:LogBox.BackColor=[Drawing.Color]::FromArgb(250,251,252);$script:LogBox.ForeColor=$script:C.Text
-$script:LogBox.Font=[Drawing.Font]::new("Consolas",8.5);$logGroup.Controls.Add($script:LogBox)
+$script:LogBox.Multiline=$true
+$script:LogBox.ReadOnly=$true
+$script:LogBox.ScrollBars=[Windows.Forms.ScrollBars]::Vertical
+$script:LogBox.WordWrap=$false
+$script:LogBox.Font=[Drawing.Font]::new("Consolas",8.5)
+$script:LogBox.Location=[Drawing.Point]::new(12,37)
+$script:LogBox.Size=[Drawing.Size]::new(900,120)
+$logGroup.Controls.Add($script:LogBox)
 
-# Phone Number Scanner - reference-driven layout
-$scannerInfo=New-Label "Start with a reference user. The scanner detects their country calling code and prepares a range; you can also inventory every matching number in your Teams tenant." 18 12 1060 28
-$scannerInfo.ForeColor=$script:C.Muted;$scannerTab.Controls.Add($scannerInfo)
-$scannerRefGroup=New-Group "1. REFERENCE USER  -  Detect the user's phone number and country calling code" 15 45 1100 105
-$scannerTab.Controls.Add($scannerRefGroup)
-$scannerRefGroup.Controls.Add((New-Label "Reference UPN" 18 31 105))
-$script:ScannerReferenceBox=New-TextBox 130 27 370
+# ---------------------------------------------------------------------
+# PHONE NUMBER EXPLORER WORKSPACE
+# ---------------------------------------------------------------------
+$scannerLayout=New-DashboardLayout -Rows 4
+$scannerLayout.RowStyles.Clear()
+[void]$scannerLayout.RowStyles.Add([Windows.Forms.RowStyle]::new([Windows.Forms.SizeType]::Absolute,28))
+[void]$scannerLayout.RowStyles.Add([Windows.Forms.RowStyle]::new([Windows.Forms.SizeType]::Absolute,110))
+[void]$scannerLayout.RowStyles.Add([Windows.Forms.RowStyle]::new([Windows.Forms.SizeType]::Absolute,142))
+[void]$scannerLayout.RowStyles.Add([Windows.Forms.RowStyle]::new([Windows.Forms.SizeType]::Percent,100))
+$scannerTab.Controls.Add($scannerLayout)
+
+$scannerInfo=New-Label "Find a suffix range or inventory phone numbers already present in your Teams tenant. Unverified numbers are never treated as available." 14 3 1100 22
+$scannerInfo.ForeColor=$script:C.Muted
+$scannerInfo.Dock=[Windows.Forms.DockStyle]::Fill
+$scannerInfo.AutoEllipsis=$true
+$scannerInfo.TextAlign=[Drawing.ContentAlignment]::MiddleLeft
+$scannerLayout.Controls.Add($scannerInfo,0,0)
+
+# Reference user and country calling-code detection.
+$scannerRefGroup=New-DashboardCard "01  REFERENCE USER & COUNTRY DETECTION"
+$scannerLayout.Controls.Add($scannerRefGroup,0,1)
+
+$scannerRefGroup.Controls.Add((New-Label "Reference UPN" 15 43 90 24))
+$script:ScannerReferenceBox=New-TextBox 108 39 330
 $scannerRefGroup.Controls.Add($script:ScannerReferenceBox)
-$script:FetchScannerReferenceButton=New-Button "Fetch User & Detect Country" 515 25 205 34
-$script:FetchScannerReferenceButton.Enabled=$false;$scannerRefGroup.Controls.Add($script:FetchScannerReferenceButton)
-$script:ScannerReferencePhone=New-Label "Phone number: not loaded" 18 69 620 22
-$script:ScannerReferencePhone.ForeColor=$script:C.Muted;$scannerRefGroup.Controls.Add($script:ScannerReferencePhone)
-$script:ScannerCountryPrefixLabel=New-Label "Detected calling code: —" 660 69 400 22 $true
-$script:ScannerCountryPrefixLabel.ForeColor=$script:C.Green;$scannerRefGroup.Controls.Add($script:ScannerCountryPrefixLabel)
-$scanOptions=New-Group "2. SEARCH OPTIONS  -  Choose a number range or search the tenant by country code" 15 165 1100 145
-$scannerTab.Controls.Add($scanOptions)
-$scanOptions.Controls.Add((New-Label "RANGE SEARCH" 18 12 180 22 $true))
-$scanOptions.Controls.Add((New-Label "Number prefix" 18 43 105))
-$script:ScanBaseBox=New-TextBox 125 39 240
+
+$script:FetchScannerReferenceButton=New-Button "Detect Country Code" 455 36 175 34
+$script:FetchScannerReferenceButton.Enabled=$false
+$scannerRefGroup.Controls.Add($script:FetchScannerReferenceButton)
+
+$script:ScannerReferencePhone=New-Label "Phone number: not loaded" 15 75 560 20
+$script:ScannerReferencePhone.ForeColor=$script:C.Muted
+$scannerRefGroup.Controls.Add($script:ScannerReferencePhone)
+
+$script:ScannerCountryPrefixLabel=New-Label "Detected calling code: —" 600 75 390 20 $true
+$script:ScannerCountryPrefixLabel.ForeColor=$script:C.Green
+$scannerRefGroup.Controls.Add($script:ScannerCountryPrefixLabel)
+
+# Search controls: manual range and tenant inventory remain separate actions.
+$scanOptions=New-DashboardCard "02  SEARCH OPTIONS"
+$scannerLayout.Controls.Add($scanOptions,0,2)
+
+$scanOptions.Controls.Add((New-Label "RANGE PREFIX" 15 43 90 22 $true))
+$script:ScanBaseBox=New-TextBox 108 39 225
 $scanOptions.Controls.Add($script:ScanBaseBox)
-$scanOptions.Controls.Add((New-Label "Start" 380 43 45))
-$script:ScanStartBox=New-TextBox 425 39 90 "00";$scanOptions.Controls.Add($script:ScanStartBox)
-$scanOptions.Controls.Add((New-Label "End" 530 43 40))
-$script:ScanEndBox=New-TextBox 570 39 90 "99";$scanOptions.Controls.Add($script:ScanEndBox)
-$script:ScanButton=New-Button "Scan Range" 680 37 130 34 $script:C.Green;$scanOptions.Controls.Add($script:ScanButton)
-$script:ScanCustomButton=New-Button "Reset Suffixes" 820 37 130 34;$scanOptions.Controls.Add($script:ScanCustomButton)
-$scanOptions.Controls.Add((New-Label "TENANT COUNTRY INVENTORY" 18 91 220 22 $true))
-$scanOptions.Controls.Add((New-Label "Country code" 245 94 95))
-$script:CountryCodeBox=New-TextBox 340 89 150 "+212"
+
+$scanOptions.Controls.Add((New-Label "START" 350 43 48 22 $true))
+$script:ScanStartBox=New-TextBox 400 39 75 "00"
+$scanOptions.Controls.Add($script:ScanStartBox)
+
+$scanOptions.Controls.Add((New-Label "END" 490 43 38 22 $true))
+$script:ScanEndBox=New-TextBox 530 39 75 "99"
+$scanOptions.Controls.Add($script:ScanEndBox)
+
+$script:ScanButton=New-Button "Scan Range" 620 36 125 34 $script:C.Green
+$scanOptions.Controls.Add($script:ScanButton)
+
+$script:ScanCustomButton=New-Button "Reset Suffixes" 755 36 130 34
+$scanOptions.Controls.Add($script:ScanCustomButton)
+
+$scanOptions.Controls.Add((New-Label "TENANT COUNTRY CODE" 15 92 145 22 $true))
+$script:CountryCodeBox=New-TextBox 165 88 125 "+212"
 $scanOptions.Controls.Add($script:CountryCodeBox)
-$script:TenantInventoryButton=New-Button "Find All Tenant Numbers" 510 87 205 34
+
+$script:TenantInventoryButton=New-Button "Find Tenant Numbers" 310 85 190 34
 $scanOptions.Controls.Add($script:TenantInventoryButton)
-$script:CancelScanButton=New-Button "Cancel" 730 87 95 34 $script:C.Red
-$script:CancelScanButton.Enabled=$false;$scanOptions.Controls.Add($script:CancelScanButton)
+
+$script:CancelScanButton=New-Button "Cancel Operation" 510 85 135 34 $script:C.Red
+$script:CancelScanButton.Enabled=$false
+$scanOptions.Controls.Add($script:CancelScanButton)
+
 $script:ShowAllNumbersCheck=New-Object Windows.Forms.CheckBox
-$script:ShowAllNumbersCheck.Text="Show assigned and unverified numbers"
-$script:ShowAllNumbersCheck.Location=[Drawing.Point]::new(845,92);$script:ShowAllNumbersCheck.Size=[Drawing.Size]::new(240,25)
-$script:ShowAllNumbersCheck.Checked=$true;$scanOptions.Controls.Add($script:ShowAllNumbersCheck)
-$resultsGroup=New-Group "3. RESULTS  -  Assigned numbers show a resolved user name, not an internal ID" 15 325 1100 455
-$scannerTab.Controls.Add($resultsGroup)
+$script:ShowAllNumbersCheck.Text="Show assigned and unverified"
+$script:ShowAllNumbersCheck.Checked=$true
+$script:ShowAllNumbersCheck.Location=[Drawing.Point]::new(665,91)
+$script:ShowAllNumbersCheck.Size=[Drawing.Size]::new(250,24)
+$scanOptions.Controls.Add($script:ShowAllNumbersCheck)
+
+# Results grid and compact action/status footer.
+$resultsGroup=New-DashboardCard "03  NUMBER INVENTORY"
+$scannerLayout.Controls.Add($resultsGroup,0,3)
+
 $script:ScanGrid=New-Object Windows.Forms.DataGridView
-$script:ScanGrid.Location=[Drawing.Point]::new(12,25);$script:ScanGrid.Size=[Drawing.Size]::new(1070,320)
-$script:ScanGrid.ReadOnly=$true;$script:ScanGrid.AllowUserToAddRows=$false;$script:ScanGrid.AllowUserToDeleteRows=$false
-$script:ScanGrid.AllowUserToResizeRows=$false;$script:ScanGrid.MultiSelect=$true
+$script:ScanGrid.ReadOnly=$true
+$script:ScanGrid.AllowUserToAddRows=$false
+$script:ScanGrid.AllowUserToDeleteRows=$false
+$script:ScanGrid.AllowUserToResizeRows=$false
+$script:ScanGrid.MultiSelect=$true
 $script:ScanGrid.SelectionMode=[Windows.Forms.DataGridViewSelectionMode]::FullRowSelect
 $script:ScanGrid.ClipboardCopyMode=[Windows.Forms.DataGridViewClipboardCopyMode]::EnableAlwaysIncludeHeaderText
 $script:ScanGrid.AutoSizeColumnsMode=[Windows.Forms.DataGridViewAutoSizeColumnsMode]::Fill
-$script:ScanGrid.RowHeadersVisible=$false;$script:ScanGrid.BackgroundColor=[Drawing.Color]::White
-$script:ScanGrid.BorderStyle=[Windows.Forms.BorderStyle]::FixedSingle;$script:ScanGrid.EnableHeadersVisualStyles=$false
-$script:ScanGrid.ColumnHeadersDefaultCellStyle.BackColor=[Drawing.Color]::FromArgb(230,238,245)
+$script:ScanGrid.RowHeadersVisible=$false
+$script:ScanGrid.BackgroundColor=$script:C.Input
+$script:ScanGrid.BorderStyle=[Windows.Forms.BorderStyle]::None
+$script:ScanGrid.EnableHeadersVisualStyles=$false
+$script:ScanGrid.ColumnHeadersDefaultCellStyle.BackColor=$script:C.Surface
 $script:ScanGrid.ColumnHeadersDefaultCellStyle.ForeColor=$script:C.Text
-$script:ScanGrid.ColumnHeadersDefaultCellStyle.Font=[Drawing.Font]::new("Segoe UI",9,[Drawing.FontStyle]::Bold)
-$script:ScanGrid.DefaultCellStyle.Font=[Drawing.Font]::new("Segoe UI",9);$script:ScanGrid.RowTemplate.Height=25
-[void]$script:ScanGrid.Columns.Add("Number","Phone Number");[void]$script:ScanGrid.Columns.Add("State","Status")
-[void]$script:ScanGrid.Columns.Add("Owner","Assigned User");[void]$script:ScanGrid.Columns.Add("Details","Assignment Details")
-$script:ScanGrid.Columns["Number"].FillWeight=25;$script:ScanGrid.Columns["State"].FillWeight=17
-$script:ScanGrid.Columns["Owner"].FillWeight=38;$script:ScanGrid.Columns["Details"].FillWeight=25
-$resultsGroup.Controls.Add($script:ScanGrid)
-$script:ScanTotalLabel=New-Label "Total: 0" 15 355 120 24 $true;$resultsGroup.Controls.Add($script:ScanTotalLabel)
-$script:ScanAssignedLabel=New-Label "Assigned: 0" 145 355 140 24 $true;$script:ScanAssignedLabel.ForeColor=$script:C.Red;$resultsGroup.Controls.Add($script:ScanAssignedLabel)
-$script:ScanAvailableLabel=New-Label "Available: 0" 295 355 150 24 $true;$script:ScanAvailableLabel.ForeColor=$script:C.Green;$resultsGroup.Controls.Add($script:ScanAvailableLabel)
-$script:ScanOtherLabel=New-Label "Other / Unverified: 0" 455 355 220 24 $true;$script:ScanOtherLabel.ForeColor=$script:C.Orange;$resultsGroup.Controls.Add($script:ScanOtherLabel)
-$script:RecheckScanButton=New-Button "Recheck Unverified" 685 350 130 32;$resultsGroup.Controls.Add($script:RecheckScanButton)
-$script:ExportScanButton=New-Button "Export Results" 825 350 115 32;$resultsGroup.Controls.Add($script:ExportScanButton)
-$script:ClearScanButton=New-Button "Clear Results" 950 350 125 32 ([Drawing.Color]::FromArgb(105,115,125));$resultsGroup.Controls.Add($script:ClearScanButton)
-$script:ScanProgress=New-Object Windows.Forms.ProgressBar
-$script:ScanProgress.Location=[Drawing.Point]::new(15,395);$script:ScanProgress.Size=[Drawing.Size]::new(1050,18)
-$script:ScanProgress.Visible=$false;$resultsGroup.Controls.Add($script:ScanProgress)
-$script:ScanProgressLabel=New-Label "Ready." 15 420 1050 20;$script:ScanProgressLabel.ForeColor=$script:C.Muted;$resultsGroup.Controls.Add($script:ScanProgressLabel)
-
-# Call Queues tab - independent workflow
-$queueTop=New-Group "CALL QUEUE MANAGEMENT  -  This tab works independently of Apply All Settings" 15 15 1100 110
-$queueTab.Controls.Add($queueTop)
-$queueTop.Controls.Add((New-Label "Target UPN" 18 35 95))
-$script:QueueTargetBox=New-TextBox 120 31 350;$queueTop.Controls.Add($script:QueueTargetBox)
-$script:LoadQueuesButton=New-Button "Load Call Queues" 490 29 150 34;$script:LoadQueuesButton.Enabled=$false;$queueTop.Controls.Add($script:LoadQueuesButton)
-$script:AddToQueuesButton=New-Button "Add Target to Selected Queues" 655 29 240 34 $script:C.Green;$queueTop.Controls.Add($script:AddToQueuesButton)
-$script:QueueCountLabel=New-Label "No Call Queues loaded." 18 75 600 20;$script:QueueCountLabel.ForeColor=$script:C.Muted;$queueTop.Controls.Add($script:QueueCountLabel)
-$queueListGroup=New-Group "AVAILABLE CALL QUEUES" 15 140 1100 590;$queueTab.Controls.Add($queueListGroup)
-$queueListGroup.Controls.Add((New-Label "Search" 18 32 55))
-$script:QueueSearchBox=New-TextBox 75 28 420;$queueListGroup.Controls.Add($script:QueueSearchBox)
-$script:QueueList=New-Object Windows.Forms.CheckedListBox
-$script:QueueList.Location=[Drawing.Point]::new(18,65);$script:QueueList.Size=[Drawing.Size]::new(1060,445)
-$script:QueueList.CheckOnClick=$true;$script:QueueList.Font=[Drawing.Font]::new("Segoe UI",9)
-$script:QueueList.HorizontalScrollbar=$true;$queueListGroup.Controls.Add($script:QueueList)
-$script:SelectAllQueuesButton=New-Button "Select All" 18 525 120;$queueListGroup.Controls.Add($script:SelectAllQueuesButton)
-$script:ClearQueueSelectionButton=New-Button "Clear Selection" 150 525 140 32 ([Drawing.Color]::FromArgb(105,115,125));$queueListGroup.Controls.Add($script:ClearQueueSelectionButton)
-
-# Status bar
-$statusPanel=New-Object Windows.Forms.Panel
-$statusPanel.Dock=[Windows.Forms.DockStyle]::Fill;$statusPanel.BackColor=[Drawing.Color]::White;$root.Controls.Add($statusPanel,0,3)
-$script:StatusLabel=New-Object Windows.Forms.ToolStripStatusLabel;$script:StatusLabel.Text="Ready"
-$statusStrip=New-Object Windows.Forms.StatusStrip;$statusStrip.Dock=[Windows.Forms.DockStyle]::Fill
-[void]$statusStrip.Items.Add($script:StatusLabel);$statusPanel.Controls.Add($statusStrip)
-
-# =====================================================================
-# Responsive scanner layout: stretch sections and grid with the tab page.
-$scannerInfo.Anchor=[Windows.Forms.AnchorStyles]::Top -bor [Windows.Forms.AnchorStyles]::Left -bor [Windows.Forms.AnchorStyles]::Right
-$scannerRefGroup.Anchor=[Windows.Forms.AnchorStyles]::Top -bor [Windows.Forms.AnchorStyles]::Left -bor [Windows.Forms.AnchorStyles]::Right
-$scanOptions.Anchor=[Windows.Forms.AnchorStyles]::Top -bor [Windows.Forms.AnchorStyles]::Left -bor [Windows.Forms.AnchorStyles]::Right
-$resultsGroup.Anchor=[Windows.Forms.AnchorStyles]::Top -bor [Windows.Forms.AnchorStyles]::Bottom -bor [Windows.Forms.AnchorStyles]::Left -bor [Windows.Forms.AnchorStyles]::Right
-$script:ScanGrid.Anchor=[Windows.Forms.AnchorStyles]::Top -bor [Windows.Forms.AnchorStyles]::Bottom -bor [Windows.Forms.AnchorStyles]::Left -bor [Windows.Forms.AnchorStyles]::Right
-foreach($control in @($script:ScanTotalLabel,$script:ScanAssignedLabel,$script:ScanAvailableLabel,$script:ScanOtherLabel,$script:ScanProgressLabel)){
-    $control.Anchor=[Windows.Forms.AnchorStyles]::Bottom -bor [Windows.Forms.AnchorStyles]::Left
-}
-foreach($control in @($script:RecheckScanButton,$script:ExportScanButton,$script:ClearScanButton)){
-    $control.Anchor=[Windows.Forms.AnchorStyles]::Bottom -bor [Windows.Forms.AnchorStyles]::Right
-}
-$script:ScanProgress.Anchor=[Windows.Forms.AnchorStyles]::Bottom -bor [Windows.Forms.AnchorStyles]::Left -bor [Windows.Forms.AnchorStyles]::Right
-$script:ShowAllNumbersCheck.Anchor=[Windows.Forms.AnchorStyles]::Top -bor [Windows.Forms.AnchorStyles]::Right
-$script:ExportScanButton.Left=$resultsGroup.ClientSize.Width-260
-$script:ClearScanButton.Left=$resultsGroup.ClientSize.Width-135
-$script:RecheckScanButton.Left=$resultsGroup.ClientSize.Width-400
-$script:ScanProgress.Width=$resultsGroup.ClientSize.Width-45
-$script:ScanGrid.Width=$resultsGroup.ClientSize.Width-30
-$script:ScanGrid.Height=$resultsGroup.ClientSize.Height-135
-$script:ScanProgress.Top=$resultsGroup.ClientSize.Height-60
-$script:ScanProgressLabel.Top=$resultsGroup.ClientSize.Height-35
-
-# =====================================================================
-# FULL RESPONSIVE DASHBOARD LAYOUT
-# Reflows the existing controls; no workflow or action is removed.
-$form.WindowState=[Windows.Forms.FormWindowState]::Maximized
-$form.MinimumSize=[Drawing.Size]::new(1100,700)
-$provisionTab.AutoScroll=$false;$scannerTab.AutoScroll=$false;$queueTab.AutoScroll=$false
-
-# Compact application chrome: title bar, connection toolbar, workspace and status.
-$root.RowStyles[0].Height=68
-$root.RowStyles[1].Height=66
-$root.RowStyles[3].Height=25
-$header.Padding=[Windows.Forms.Padding]::new(20,4,18,4)
-$ht.Location=[Drawing.Point]::new(22,7);$ht.Size=[Drawing.Size]::new(700,34)
-$ht.Font=[Drawing.Font]::new("Segoe UI Semibold",17,[Drawing.FontStyle]::Bold)
-$hs.Location=[Drawing.Point]::new(24,41);$hs.Size=[Drawing.Size]::new(800,18)
-$themeLabel.Anchor=[Windows.Forms.AnchorStyles]::Top -bor [Windows.Forms.AnchorStyles]::Right
-$themePicker.Anchor=[Windows.Forms.AnchorStyles]::Top -bor [Windows.Forms.AnchorStyles]::Right
-$themeLabel.Location=[Drawing.Point]::new(905,14)
-$themePicker.Location=[Drawing.Point]::new(960,10)
-$cp.Padding=[Windows.Forms.Padding]::new(18,5,18,4)
-$script:AdminUpnBox.Location=[Drawing.Point]::new(105,5);$script:AdminUpnBox.Width=250
-$script:DeviceAuthCheck.Location=[Drawing.Point]::new(375,8)
-$script:ConnectButton.Location=[Drawing.Point]::new(565,4);$script:ConnectButton.Size=[Drawing.Size]::new(112,34)
-$script:ConnectionStatus.Location=[Drawing.Point]::new(695,8)
-$script:ConnectionInfo.Location=[Drawing.Point]::new(18,39);$script:ConnectionInfo.Size=[Drawing.Size]::new(900,18)
-foreach($control in @($script:AdminUpnBox,$script:DeviceAuthCheck,$script:ConnectButton,$script:ConnectionStatus,$script:ConnectionInfo)){
-    $control.Anchor=[Windows.Forms.AnchorStyles]::Top -bor [Windows.Forms.AnchorStyles]::Left
-}
-$tabs.Padding=[Drawing.Point]::new(14,7)
-$tabs.Font=[Drawing.Font]::new("Segoe UI Semibold",9,[Drawing.FontStyle]::Bold)
-$tabs.SizeMode=[Windows.Forms.TabSizeMode]::Normal
-
-# Consistent typography and comfortable touch targets for every action.
-foreach($control in @($script:ConnectButton,$script:FetchReferenceButton,$script:FetchTargetButton,$script:RefreshTargetConfigButton,
-    $script:ApplyPoliciesButton,$script:ApplyAllButton,$script:AssignNumberButton,$script:OpenScannerButton,
-    $script:FetchScannerReferenceButton,$script:ScanButton,$script:ScanCustomButton,$script:TenantInventoryButton,
-    $script:CancelScanButton,$script:RecheckScanButton,$script:ExportScanButton,$script:ClearScanButton,
-    $script:LoadQueuesButton,$script:AddToQueuesButton,$script:SelectAllQueuesButton,$script:ClearQueueSelectionButton)){
-    $control.FlatStyle=[Windows.Forms.FlatStyle]::Flat
-    $control.FlatAppearance.BorderSize=0
-    $control.Font=[Drawing.Font]::new("Segoe UI Semibold",9,[Drawing.FontStyle]::Bold)
-    $control.Cursor=[Windows.Forms.Cursors]::Hand
-    $control.Height=[Math]::Max(32,$control.Height)
-}
-foreach($grid in @($script:ScanGrid)){
-    $grid.BorderStyle=[Windows.Forms.BorderStyle]::None
-    $grid.CellBorderStyle=[Windows.Forms.DataGridViewCellBorderStyle]::SingleHorizontal
-    $grid.ColumnHeadersHeight=36
-    $grid.ColumnHeadersHeightSizeMode=[Windows.Forms.DataGridViewColumnHeadersHeightSizeMode]::DisableResizing
-    $grid.RowTemplate.Height=30
-    $grid.DefaultCellStyle.Padding=[Windows.Forms.Padding]::new(6,2,6,2)
-    $grid.ColumnHeadersDefaultCellStyle.Padding=[Windows.Forms.Padding]::new(6,3,6,3)
-    $grid.ColumnHeadersDefaultCellStyle.Alignment=[Windows.Forms.DataGridViewContentAlignment]::MiddleLeft
-    $grid.DefaultCellStyle.SelectionBackColor=$script:C.Accent
-    $grid.AlternatingRowsDefaultCellStyle.BackColor=$script:C.Surface
-}
+$script:ScanGrid.ColumnHeadersDefaultCellStyle.Font=[Drawing.Font]::new("Segoe UI Semibold",9,[Drawing.FontStyle]::Bold)
+$script:ScanGrid.DefaultCellStyle.Font=[Drawing.Font]::new("Segoe UI",9)
+$script:ScanGrid.RowTemplate.Height=28
+$script:ScanGrid.AlternatingRowsDefaultCellStyle.BackColor=$script:C.Surface
+[void]$script:ScanGrid.Columns.Add("Number","Phone Number")
+[void]$script:ScanGrid.Columns.Add("State","Availability")
+[void]$script:ScanGrid.Columns.Add("Owner","Assigned To")
+[void]$script:ScanGrid.Columns.Add("Details","Assignment Details")
 $script:ScanGrid.Columns["Number"].FillWeight=24
-$script:ScanGrid.Columns["State"].FillWeight=14
+$script:ScanGrid.Columns["State"].FillWeight=15
 $script:ScanGrid.Columns["Owner"].FillWeight=34
-$script:ScanGrid.Columns["Details"].FillWeight=28
+$script:ScanGrid.Columns["Details"].FillWeight=27
 $script:ScanGrid.Columns["Number"].MinimumWidth=145
-$script:ScanGrid.Columns["State"].MinimumWidth=100
+$script:ScanGrid.Columns["State"].MinimumWidth=105
 $script:ScanGrid.Columns["Owner"].MinimumWidth=210
 $script:ScanGrid.Columns["Details"].MinimumWidth=190
-$script:QueueList.BorderStyle=[Windows.Forms.BorderStyle]::FixedSingle
-$script:QueueList.IntegralHeight=$false
-$script:QueueSearchBox.Text=""
-$script:TargetConfigBox.WordWrap=$false
-$script:LogBox.WordWrap=$false
+$resultsGroup.Controls.Add($script:ScanGrid)
 
-# All tab layouts are calculated independently from the actual client area.
-# This prevents the old fixed-coordinate layout from clipping at different DPI
-# settings or when the window is resized.
+$script:ScanTotalLabel=New-Label "Total: 0" 15 0 115 22 $true
+$resultsGroup.Controls.Add($script:ScanTotalLabel)
+$script:ScanAssignedLabel=New-Label "Assigned: 0" 135 0 130 22 $true
+$script:ScanAssignedLabel.ForeColor=$script:C.Red
+$resultsGroup.Controls.Add($script:ScanAssignedLabel)
+$script:ScanAvailableLabel=New-Label "Available: 0" 270 0 140 22 $true
+$script:ScanAvailableLabel.ForeColor=$script:C.Green
+$resultsGroup.Controls.Add($script:ScanAvailableLabel)
+$script:ScanOtherLabel=New-Label "Other / Unverified: 0" 415 0 210 22 $true
+$script:ScanOtherLabel.ForeColor=$script:C.Orange
+$resultsGroup.Controls.Add($script:ScanOtherLabel)
+
+$script:RecheckScanButton=New-Button "Recheck" 0 0 105 31
+$resultsGroup.Controls.Add($script:RecheckScanButton)
+$script:ExportScanButton=New-Button "Export" 0 0 95 31
+$resultsGroup.Controls.Add($script:ExportScanButton)
+$script:ClearScanButton=New-Button "Clear" 0 0 85 31 ([Drawing.Color]::FromArgb(105,115,125))
+$resultsGroup.Controls.Add($script:ClearScanButton)
+
+$script:ScanProgress=New-Object Windows.Forms.ProgressBar
+$script:ScanProgress.Visible=$false
+$resultsGroup.Controls.Add($script:ScanProgress)
+
+$script:ScanProgressLabel=New-Label "Ready. Double-click an available number to select it for assignment." 15 0 1000 18
+$script:ScanProgressLabel.ForeColor=$script:C.Muted
+$resultsGroup.Controls.Add($script:ScanProgressLabel)
+
+# ---------------------------------------------------------------------
+# CALL QUEUE MANAGEMENT WORKSPACE
+# ---------------------------------------------------------------------
+$queueLayout=New-DashboardLayout -Rows 2
+$queueLayout.RowStyles.Clear()
+[void]$queueLayout.RowStyles.Add([Windows.Forms.RowStyle]::new([Windows.Forms.SizeType]::Absolute,110))
+[void]$queueLayout.RowStyles.Add([Windows.Forms.RowStyle]::new([Windows.Forms.SizeType]::Percent,100))
+$queueTab.Controls.Add($queueLayout)
+
+$queueTop=New-DashboardCard "01  TARGET USER & QUEUE ACTIONS"
+$queueLayout.Controls.Add($queueTop,0,0)
+
+$queueTop.Controls.Add((New-Label "Target UPN" 15 43 78 24))
+$script:QueueTargetBox=New-TextBox 98 39 340
+$queueTop.Controls.Add($script:QueueTargetBox)
+
+$script:LoadQueuesButton=New-Button "Load Queues" 455 36 135 34
+$script:LoadQueuesButton.Enabled=$false
+$queueTop.Controls.Add($script:LoadQueuesButton)
+
+$script:AddToQueuesButton=New-Button "Add Target to Selected Queues" 605 36 245 34 $script:C.Green
+$queueTop.Controls.Add($script:AddToQueuesButton)
+
+$script:QueueCountLabel=New-Label "No Call Queues loaded." 15 76 700 18
+$script:QueueCountLabel.ForeColor=$script:C.Muted
+$queueTop.Controls.Add($script:QueueCountLabel)
+
+$queueListGroup=New-DashboardCard "02  AVAILABLE CALL QUEUES"
+$queueLayout.Controls.Add($queueListGroup,0,1)
+
+$queueListGroup.Controls.Add((New-Label "Search queues" 15 43 92 24))
+$script:QueueSearchBox=New-TextBox 110 39 500
+$queueListGroup.Controls.Add($script:QueueSearchBox)
+
+$script:QueueList=New-Object Windows.Forms.CheckedListBox
+$script:QueueList.CheckOnClick=$true
+$script:QueueList.Font=[Drawing.Font]::new("Segoe UI",9)
+$script:QueueList.HorizontalScrollbar=$true
+$script:QueueList.IntegralHeight=$false
+$script:QueueList.BorderStyle=[Windows.Forms.BorderStyle]::FixedSingle
+$queueListGroup.Controls.Add($script:QueueList)
+
+$script:SelectAllQueuesButton=New-Button "Select All" 15 0 120 32
+$queueListGroup.Controls.Add($script:SelectAllQueuesButton)
+
+$script:ClearQueueSelectionButton=New-Button "Clear Selection" 145 0 145 32 ([Drawing.Color]::FromArgb(105,115,125))
+$queueListGroup.Controls.Add($script:ClearQueueSelectionButton)
+
+# Persistent application status bar.
+$statusPanel=New-Object Windows.Forms.Panel
+$statusPanel.Dock=[Windows.Forms.DockStyle]::Fill
+$statusPanel.BackColor=$script:C.Surface
+$root.Controls.Add($statusPanel,0,3)
+
+$script:StatusLabel=New-Object Windows.Forms.ToolStripStatusLabel
+$script:StatusLabel.Text="Ready"
+$script:StatusLabel.ForeColor=$script:C.Text
+$statusStrip=New-Object Windows.Forms.StatusStrip
+$statusStrip.Dock=[Windows.Forms.DockStyle]::Fill
+$statusStrip.SizingGrip=$false
+[void]$statusStrip.Items.Add($script:StatusLabel)
+$statusPanel.Controls.Add($statusStrip)
+
+# Theme and responsive geometry.
 function Update-VoiceDashboardLayout {
     if(-not $form -or $form.IsDisposed){return}
-    $pw=$provisionTab.ClientSize.Width;$ph=$provisionTab.ClientSize.Height
-    if($pw -gt 100 -and $ph -gt 100){
-        $gw=[Math]::Max(600,$pw-32)
-        $x=16;$y=10
-        $refGroup.SetBounds($x,$y,$gw,78);$y+=88
-        $targetGroup.SetBounds($x,$y,$gw,136);$y+=146
-        $policyGroup.SetBounds($x,$y,$gw,220);$y+=230
-        $phoneGroup.SetBounds($x,$y,$gw,92);$y+=102
-        $logGroup.SetBounds($x,$y,$gw,[Math]::Max(92,$ph-$y-10))
-        $script:ReferenceUserBox.SetBounds(130,29,[Math]::Min(430,$gw-590),27)
-        $script:FetchReferenceButton.SetBounds([Math]::Min($gw-175,580),27,150,34)
-        $script:ReferenceInfoLabel.SetBounds(18,61,$gw-36,20)
-        $script:TargetUserBox.SetBounds(130,29,[Math]::Min(430,$gw-590),27)
-        $script:FetchTargetButton.SetBounds([Math]::Min($gw-500,580),27,135,34)
-        $script:RefreshTargetConfigButton.SetBounds([Math]::Min($gw-300,725),27,190,34)
-        $script:TargetInfoLabel.SetBounds(18,65,$gw-36,20)
-        $script:TargetConfigBox.SetBounds(18,91,$gw-36,34)
-        $script:TargetConfigBox.ScrollBars=[Windows.Forms.ScrollBars]::Horizontal
-        $half=[Math]::Floor(($gw-70)/2)
+
+    $headerWidth=$header.ClientSize.Width
+    $themeLabel.Location=[Drawing.Point]::new([Math]::Max(760,$headerWidth-300),17)
+    $themePicker.Location=[Drawing.Point]::new([Math]::Max(845,$headerWidth-205),13)
+    $script:ConnectionInfo.Width=[Math]::Max(500,$cp.ClientSize.Width-36)
+
+    # Provisioning: user cards share the top row.
+    $rw=$refGroup.ClientSize.Width
+    if($rw -gt 100){
+        $refBoxWidth=[Math]::Max(150,$rw-320)
+        $script:ReferenceUserBox.SetBounds(105,39,$refBoxWidth,27)
+        $script:FetchReferenceButton.SetBounds($rw-190,36,165,34)
+        $script:ReferenceInfoLabel.SetBounds(15,79,$rw-30,22)
+    }
+
+    $tw=$targetGroup.ClientSize.Width
+    if($tw -gt 100){
+        $targetBoxWidth=[Math]::Max(130,$tw-390)
+        $script:TargetUserBox.SetBounds(92,39,$targetBoxWidth,27)
+        $script:FetchTargetButton.SetBounds($tw-285,36,120,34)
+        $script:RefreshTargetConfigButton.SetBounds($tw-155,36,140,34)
+        $script:TargetInfoLabel.SetBounds(15,72,$tw-30,20)
+        $script:TargetConfigBox.SetBounds(15,96,$tw-30,[Math]::Max(42,$targetGroup.ClientSize.Height-108))
+    }
+
+    # Policy selectors reflow into two equal columns.
+    $policyWidth=$policyGroup.ClientSize.Width
+    if($policyWidth -gt 100){
+        $half=[int][Math]::Floor(($policyWidth-42)/2)
         for($i=0;$i -lt $script:PolicyDefinitions.Count;$i++){
             $d=$script:PolicyDefinitions[$i]
-            $col=if($i -lt 3){0}else{1};$r=if($col -eq 0){$i}else{$i-3}
-            $base=if($col -eq 0){20}else{[int]($gw/2)+10}
-            $label=$policyGroup.Controls | Where-Object { $_ -is [Windows.Forms.Label] -and $_.Text -eq $d.Label } | Select-Object -First 1
-            if($label){$label.SetBounds($base,29+($r*39),205,24)}
-            $combo=$script:PolicyControls[$d.Key]
-            $combo.SetBounds($base+210,26+($r*39),[Math]::Max(170,$half-245),27)
+            $column=if($i -lt 3){0}else{1}
+            $row=if($column -eq 0){$i}else{$i-3}
+            $base=if($column -eq 0){15}else{[int]($half+25)}
+            $fieldY=41+($row*36)
+            $labelWidth=195
+            $comboWidth=[Math]::Max(150,$half-215)
+            $script:PolicyLabels[$d.Key].SetBounds($base,$fieldY,$labelWidth,24)
+            $script:PolicyControls[$d.Key].SetBounds($base+$labelWidth,$fieldY-3,$comboWidth,28)
         }
-        $script:EnterpriseVoiceCheck.SetBounds(20,151,[Math]::Min(440,$half),24)
-        $script:ApplyPoliciesButton.SetBounds(20,180,190,34)
-        $script:ApplyAllButton.SetBounds(220,180,190,34)
-        $script:IncludePhoneCheck.SetBounds(430,185,190,24)
-        $script:IncludeQueuesCheck.SetBounds(635,185,250,24)
-        $script:PhoneNumberBox.SetBounds(125,29, [Math]::Min(270,$gw-850),27)
-        $script:NumberTypeCombo.SetBounds(495,29,165,27)
-        $script:AssignNumberButton.SetBounds(680,27,145,35)
-        $script:OpenScannerButton.SetBounds(840,27,190,35)
-        $script:ReferencePhoneLabel.SetBounds(18,65,$gw-36,20)
-        $script:LogBox.SetBounds(12,22,$gw-24,[Math]::Max(60,$logGroup.ClientSize.Height-32))
+        $script:EnterpriseVoiceCheck.SetBounds(15,154,360,24)
+        $script:IncludePhoneCheck.SetBounds(15,190,195,24)
+        $script:IncludeQueuesCheck.SetBounds(220,190,250,24)
+        $script:ApplyPoliciesButton.SetBounds([Math]::Max(490,$policyWidth-345),184,145,34)
+        $script:ApplyAllButton.SetBounds([Math]::Max(645,$policyWidth-185),184,170,34)
     }
 
-    $sw=$scannerTab.ClientSize.Width;$sh=$scannerTab.ClientSize.Height
-    if($sw -gt 100 -and $sh -gt 100){
-        $gw=[Math]::Max(600,$sw-32)
-        $scannerInfo.SetBounds(16,7,$gw-20,24)
-        $scannerRefGroup.SetBounds(16,35,$gw,88)
-        $scanOptions.SetBounds(16,131,$gw,125)
-        $resultsGroup.SetBounds(16,264,$gw,[Math]::Max(260,$sh-276))
-        $script:ScannerReferenceBox.SetBounds(130,27,[Math]::Min(370,$gw-760),27)
-        $script:FetchScannerReferenceButton.SetBounds([Math]::Min(515,$gw-230),25,205,34)
-        $script:ScannerReferencePhone.SetBounds(18,65,[Math]::Min(620,$gw-450),20)
-        $script:ScannerCountryPrefixLabel.SetBounds([Math]::Min(660,$gw-420),65,400,20)
-        $script:ScanBaseBox.SetBounds(125,39,240,27)
-        $script:ScanStartBox.SetBounds(425,39,90,27);$script:ScanEndBox.SetBounds(570,39,90,27)
-        $script:ScanButton.SetBounds(680,37,130,34);$script:ScanCustomButton.SetBounds(820,37,130,34)
-        $script:CountryCodeBox.SetBounds(340,89,150,27)
-        $script:TenantInventoryButton.SetBounds(510,87,205,34)
-        $script:CancelScanButton.SetBounds(730,87,95,34)
-        $script:ShowAllNumbersCheck.SetBounds([Math]::Max(845,$gw-250),92,240,25)
-        $rh=$resultsGroup.ClientSize.Height
-        $gridH=[Math]::Max(130,$rh-130)
-        $script:ScanGrid.SetBounds(12,25,$gw-24,$gridH)
-        $statsY=$rh-94
-        $script:ScanTotalLabel.SetBounds(15,$statsY,120,24)
-        $script:ScanAssignedLabel.SetBounds(145,$statsY,140,24)
-        $script:ScanAvailableLabel.SetBounds(295,$statsY,150,24)
-        $script:ScanOtherLabel.SetBounds(455,$statsY,220,24)
-        $script:RecheckScanButton.SetBounds([Math]::Max(680,$gw-450),$statsY-5,130,32)
-        $script:ExportScanButton.SetBounds([Math]::Max(820,$gw-310),$statsY-5,115,32)
-        $script:ClearScanButton.SetBounds([Math]::Max(945,$gw-175),$statsY-5,125,32)
-        $script:ScanProgress.SetBounds(15,$rh-58,$gw-45,16)
-        $script:ScanProgressLabel.SetBounds(15,$rh-36,$gw-45,20)
+    # Phone assignment row.
+    $phoneWidth=$phoneGroup.ClientSize.Width
+    if($phoneWidth -gt 100){
+        $phoneInputWidth=[Math]::Min(280,[Math]::Max(190,[int]($phoneWidth*0.22)))
+        $script:PhoneNumberBox.SetBounds(110,39,$phoneInputWidth,27)
+        $typeX=125+$phoneInputWidth+125
+        $script:NumberTypeCombo.SetBounds($typeX,39,150,27)
+        $typeLabel=$phoneGroup.Controls | Where-Object {$_ -is [Windows.Forms.Label] -and $_.Text -eq "Number Type"} | Select-Object -First 1
+        if($typeLabel){$typeLabel.SetBounds($typeX-88,43,82,24)}
+        $assignX=$typeX+165
+        $script:AssignNumberButton.SetBounds($assignX,36,135,34)
+        $script:OpenScannerButton.SetBounds($assignX+145,36,190,34)
+        $script:ReferencePhoneLabel.SetBounds(15,73,$phoneWidth-30,18)
     }
 
-    $qw=$queueTab.ClientSize.Width;$qh=$queueTab.ClientSize.Height
-    if($qw -gt 100 -and $qh -gt 100){
-        $gw=[Math]::Max(600,$qw-32)
-        $queueTop.SetBounds(16,10,$gw,95)
-        $queueListGroup.SetBounds(16,115,$gw,[Math]::Max(220,$qh-127))
-        $script:QueueTargetBox.SetBounds(120,29,[Math]::Min(350,$gw-700),27)
-        $script:LoadQueuesButton.SetBounds(490,27,150,34)
-        $script:AddToQueuesButton.SetBounds(655,27,240,34)
-        $script:QueueCountLabel.SetBounds(18,70,$gw-36,20)
-        $script:QueueSearchBox.SetBounds(75,28,[Math]::Max(220,$gw-120),27)
-        $listH=$queueListGroup.ClientSize.Height
-        $script:QueueList.SetBounds(18,65,$gw-36,[Math]::Max(100,$listH-125))
-        $script:SelectAllQueuesButton.SetBounds(18,$listH-48,120,32)
-        $script:ClearQueueSelectionButton.SetBounds(150,$listH-48,140,32)
+    $logWidth=$logGroup.ClientSize.Width
+    $logHeight=$logGroup.ClientSize.Height
+    $script:LogBox.SetBounds(12,37,$logWidth-24,[Math]::Max(55,$logHeight-48))
+
+    # Number explorer: fixed-height search cards, flexible results area.
+    $scannerRefWidth=$scannerRefGroup.ClientSize.Width
+    if($scannerRefWidth -gt 100){
+        $script:ScannerReferenceBox.SetBounds(108,39,[Math]::Max(180,[Math]::Min(360,$scannerRefWidth-570)),27)
+        $script:FetchScannerReferenceButton.SetBounds([Math]::Max(485,$scannerRefWidth-420),36,175,34)
+        $script:ScannerReferencePhone.SetBounds(15,75,[Math]::Min(560,$scannerRefWidth-460),20)
+        $script:ScannerCountryPrefixLabel.SetBounds([Math]::Max(590,$scannerRefWidth-430),75,410,20)
+    }
+
+    $optionWidth=$scanOptions.ClientSize.Width
+    if($optionWidth -gt 100){
+        $script:ScanBaseBox.SetBounds(108,39,[Math]::Min(225,[Math]::Max(145,$optionWidth-870)),27)
+        $script:ScanStartBox.SetBounds(400,39,75,27)
+        $script:ScanEndBox.SetBounds(530,39,75,27)
+        $script:ScanButton.SetBounds(620,36,125,34)
+        $script:ScanCustomButton.SetBounds(755,36,130,34)
+        $script:CountryCodeBox.SetBounds(165,88,125,27)
+        $script:TenantInventoryButton.SetBounds(310,85,190,34)
+        $script:CancelScanButton.SetBounds(510,85,135,34)
+        $script:ShowAllNumbersCheck.SetBounds([Math]::Max(665,$optionWidth-290),91,270,24)
+    }
+
+    $resultsWidth=$resultsGroup.ClientSize.Width
+    $resultsHeight=$resultsGroup.ClientSize.Height
+    if($resultsWidth -gt 100 -and $resultsHeight -gt 100){
+        $gridHeight=[Math]::Max(100,$resultsHeight-133)
+        $script:ScanGrid.SetBounds(12,38,$resultsWidth-24,$gridHeight)
+        $statsY=$resultsHeight-87
+        $script:ScanTotalLabel.SetBounds(15,$statsY,115,22)
+        $script:ScanAssignedLabel.SetBounds(135,$statsY,130,22)
+        $script:ScanAvailableLabel.SetBounds(270,$statsY,140,22)
+        $script:ScanOtherLabel.SetBounds(415,$statsY,210,22)
+        $script:RecheckScanButton.SetBounds([Math]::Max(650,$resultsWidth-365),$statsY-4,105,31)
+        $script:ExportScanButton.SetBounds([Math]::Max(760,$resultsWidth-250),$statsY-4,95,31)
+        $script:ClearScanButton.SetBounds([Math]::Max(860,$resultsWidth-145),$statsY-4,85,31)
+        $script:ScanProgress.SetBounds(15,$resultsHeight-48,$resultsWidth-30,12)
+        $script:ScanProgressLabel.SetBounds(15,$resultsHeight-31,$resultsWidth-30,18)
+    }
+
+    # Queue workspace: search and selection controls remain visible.
+    $queueTopWidth=$queueTop.ClientSize.Width
+    if($queueTopWidth -gt 100){
+        $script:QueueTargetBox.SetBounds(98,39,[Math]::Max(180,[Math]::Min(360,$queueTopWidth-680)),27)
+        $script:LoadQueuesButton.SetBounds([Math]::Max(470,$queueTopWidth-500),36,135,34)
+        $script:AddToQueuesButton.SetBounds([Math]::Max(620,$queueTopWidth-350),36,260,34)
+        $script:QueueCountLabel.SetBounds(15,76,$queueTopWidth-30,18)
+    }
+
+    $queueWidth=$queueListGroup.ClientSize.Width
+    $queueHeight=$queueListGroup.ClientSize.Height
+    if($queueWidth -gt 100 -and $queueHeight -gt 100){
+        $script:QueueSearchBox.SetBounds(110,39,$queueWidth-130,27)
+        $script:QueueList.SetBounds(15,75,$queueWidth-30,[Math]::Max(100,$queueHeight-135))
+        $script:SelectAllQueuesButton.SetBounds(15,$queueHeight-50,120,32)
+        $script:ClearQueueSelectionButton.SetBounds(145,$queueHeight-50,145,32)
     }
 }
 $tabs.Add_SelectedIndexChanged({Update-VoiceDashboardLayout})
