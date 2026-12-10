@@ -1244,6 +1244,9 @@ $scannerTab.Controls.Add($scannerLayout)
 
 $scannerInfo=New-Label "Find a suffix range or inventory phone numbers already present in your Teams tenant. Unverified numbers are never treated as available." 14 3 1100 22
 $scannerInfo.ForeColor=$script:C.Muted
+$scannerInfo.Dock=[Windows.Forms.DockStyle]::Fill
+$scannerInfo.AutoEllipsis=$true
+$scannerInfo.TextAlign=[Drawing.ContentAlignment]::MiddleLeft
 $scannerLayout.Controls.Add($scannerInfo,0,0)
 
 # Reference user and country calling-code detection.
@@ -1477,10 +1480,10 @@ function Update-VoiceDashboardLayout {
             $script:PolicyControls[$d.Key].SetBounds($base+$labelWidth,$fieldY-3,$comboWidth,27)
         }
         $script:EnterpriseVoiceCheck.SetBounds(15,166,300,24)
-        $script:ApplyPoliciesButton.SetBounds(325,161,150,34)
-        $script:ApplyAllButton.SetBounds(485,161,165,34)
-        $script:IncludePhoneCheck.SetBounds(665,166,175,24)
-        $script:IncludeQueuesCheck.SetBounds(845,166,220,24)
+        $script:ApplyPoliciesButton.SetBounds(325,161,135,34)
+        $script:ApplyAllButton.SetBounds(470,161,155,34)
+        $script:IncludePhoneCheck.SetBounds(635,166,155,24)
+        $script:IncludeQueuesCheck.SetBounds(800,166,220,24)
     }
 
     # Phone assignment row.
