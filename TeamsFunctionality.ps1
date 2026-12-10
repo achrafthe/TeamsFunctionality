@@ -267,6 +267,7 @@ function Set-TeamsTheme {
         }
         elseif($control -is [Windows.Forms.TextBox] -or $control -is [Windows.Forms.ComboBox] -or $control -is [Windows.Forms.ListBox] -or $control -is [Windows.Forms.CheckedListBox]){
             $control.BackColor=$p.Input; $control.ForeColor=$p.Text
+            if($control -is [Windows.Forms.ComboBox]){$control.FlatStyle=[Windows.Forms.FlatStyle]::Flat}
         }
         elseif($control -is [Windows.Forms.DataGridView]){
             $control.BackgroundColor=$p.Input; $control.GridColor=$p.Border
@@ -313,6 +314,7 @@ function Set-TeamsTheme {
     $themePicker.BackColor=$p.Input
     $themePicker.ForeColor=$p.Text
     $form.ResumeLayout($true)
+    if($tabs -and -not $tabs.IsDisposed){$tabs.Invalidate()}
     $form.Refresh()
 }
 
@@ -331,7 +333,7 @@ function New-TextBox {
     param([int]$X,[int]$Y,[int]$Width,[string]$Text="",[bool]$ReadOnly=$false)
     $c=New-Object Windows.Forms.TextBox
     $c.Location=[Drawing.Point]::new($X,$Y); $c.Size=[Drawing.Size]::new($Width,27)
-    $c.Text=$Text; $c.ReadOnly=$ReadOnly; $c.Font=[Drawing.Font]::new("Segoe UI",9)
+    $c.Text=$Text; $c.ReadOnly=$ReadOnly; $c.Font=[Drawing.Font]::new("Segoe UI",9.5)
     $c.BorderStyle=[Windows.Forms.BorderStyle]::FixedSingle
     $c.BackColor=if($ReadOnly){[Drawing.Color]::FromArgb(240,243,246)}else{[Drawing.Color]::White}
     return $c
@@ -350,7 +352,12 @@ function New-Combo {
     param([int]$X,[int]$Y,[int]$Width)
     $c=New-Object Windows.Forms.ComboBox
     $c.Location=[Drawing.Point]::new($X,$Y); $c.Size=[Drawing.Size]::new($Width,27)
-    $c.DropDownStyle=[Windows.Forms.ComboBoxStyle]::DropDown; $c.Font=[Drawing.Font]::new("Segoe UI",9)
+    $c.DropDownStyle=[Windows.Forms.ComboBoxStyle]::DropDown
+    $c.FlatStyle=[Windows.Forms.FlatStyle]::Flat
+    $c.Font=[Drawing.Font]::new("Segoe UI",9.5)
+    $c.BackColor=$script:C.Input
+    $c.ForeColor=$script:C.Text
+    $c.IntegralHeight=$false
     return $c
 }
 function New-Group {
@@ -1034,8 +1041,8 @@ $cp.BackColor=$script:C.Surface
 $cp.Padding=[Windows.Forms.Padding]::new(18,5,18,4)
 $root.Controls.Add($cp,0,1)
 
-$cp.Controls.Add((New-Label "ADMIN ACCOUNT" 18 11 90 22 $true))
-$script:AdminUpnBox=New-TextBox 112 7 245 "azadm@dfds.com"
+$cp.Controls.Add((New-Label "ADMIN UPN" 18 11 82 22 $true))
+$script:AdminUpnBox=New-TextBox 105 7 250 "azadm@dfds.com"
 $cp.Controls.Add($script:AdminUpnBox)
 
 $script:DeviceAuthCheck=New-Object Windows.Forms.CheckBox
@@ -1045,7 +1052,7 @@ $script:DeviceAuthCheck.Size=[Drawing.Size]::new(190,24)
 $script:DeviceAuthCheck.Checked=$true
 $cp.Controls.Add($script:DeviceAuthCheck)
 
-$script:ConnectButton=New-Button "Connect to Teams" 570 5 145 36
+$script:ConnectButton=New-Button "Connect to Teams" 565 5 150 36
 $cp.Controls.Add($script:ConnectButton)
 
 $script:ConnectionStatus=New-Label "● Not connected" 735 10 170 24 $true
@@ -1087,9 +1094,9 @@ $queueTab.Padding=[Windows.Forms.Padding]::Empty
 # ---------------------------------------------------------------------
 $provisionLayout=New-DashboardLayout -Rows 4
 $provisionLayout.RowStyles.Clear()
-[void]$provisionLayout.RowStyles.Add([Windows.Forms.RowStyle]::new([Windows.Forms.SizeType]::Absolute,148))
-[void]$provisionLayout.RowStyles.Add([Windows.Forms.RowStyle]::new([Windows.Forms.SizeType]::Absolute,210))
-[void]$provisionLayout.RowStyles.Add([Windows.Forms.RowStyle]::new([Windows.Forms.SizeType]::Absolute,110))
+[void]$provisionLayout.RowStyles.Add([Windows.Forms.RowStyle]::new([Windows.Forms.SizeType]::Absolute,178))
+[void]$provisionLayout.RowStyles.Add([Windows.Forms.RowStyle]::new([Windows.Forms.SizeType]::Absolute,245))
+[void]$provisionLayout.RowStyles.Add([Windows.Forms.RowStyle]::new([Windows.Forms.SizeType]::Absolute,104))
 [void]$provisionLayout.RowStyles.Add([Windows.Forms.RowStyle]::new([Windows.Forms.SizeType]::Percent,100))
 $provisionTab.Controls.Add($provisionLayout)
 
@@ -1143,11 +1150,11 @@ $targetGroup.Controls.Add($script:TargetInfoLabel)
 $script:TargetConfigBox=New-Object Windows.Forms.TextBox
 $script:TargetConfigBox.Multiline=$true
 $script:TargetConfigBox.ReadOnly=$true
-$script:TargetConfigBox.ScrollBars=[Windows.Forms.ScrollBars]::Horizontal
-$script:TargetConfigBox.WordWrap=$false
+$script:TargetConfigBox.ScrollBars=[Windows.Forms.ScrollBars]::Vertical
+$script:TargetConfigBox.WordWrap=$true
 $script:TargetConfigBox.Font=[Drawing.Font]::new("Consolas",8.5)
-$script:TargetConfigBox.Location=[Drawing.Point]::new(15,98)
-$script:TargetConfigBox.Size=[Drawing.Size]::new(500,34)
+$script:TargetConfigBox.Location=[Drawing.Point]::new(15,96)
+$script:TargetConfigBox.Size=[Drawing.Size]::new(500,54)
 $targetGroup.Controls.Add($script:TargetConfigBox)
 
 # Voice policies and Apply All options.
@@ -1168,10 +1175,12 @@ foreach($d in $script:PolicyDefinitions){
 }
 
 $script:EnterpriseVoiceCheck=New-Object Windows.Forms.CheckBox
-$script:EnterpriseVoiceCheck.Text="Reference has Enterprise Voice enabled (informational)"
+$script:EnterpriseVoiceCheck.Text="Reference: Enterprise Voice enabled"
 $script:EnterpriseVoiceCheck.Enabled=$false
-$script:EnterpriseVoiceCheck.Location=[Drawing.Point]::new(15,166)
-$script:EnterpriseVoiceCheck.Size=[Drawing.Size]::new(300,24)
+$script:EnterpriseVoiceCheck.AutoSize=$false
+$script:EnterpriseVoiceCheck.Font=[Drawing.Font]::new("Segoe UI",9)
+$script:EnterpriseVoiceCheck.Location=[Drawing.Point]::new(15,154)
+$script:EnterpriseVoiceCheck.Size=[Drawing.Size]::new(360,24)
 $policyGroup.Controls.Add($script:EnterpriseVoiceCheck)
 
 $script:ApplyPoliciesButton=New-Button "Apply Policies" 325 161 150 34
@@ -1183,15 +1192,19 @@ $policyGroup.Controls.Add($script:ApplyAllButton)
 $script:IncludePhoneCheck=New-Object Windows.Forms.CheckBox
 $script:IncludePhoneCheck.Text="Include phone assignment"
 $script:IncludePhoneCheck.Checked=$true
-$script:IncludePhoneCheck.Location=[Drawing.Point]::new(665,166)
-$script:IncludePhoneCheck.Size=[Drawing.Size]::new(175,24)
+$script:IncludePhoneCheck.AutoSize=$false
+$script:IncludePhoneCheck.Font=[Drawing.Font]::new("Segoe UI",9)
+$script:IncludePhoneCheck.Location=[Drawing.Point]::new(15,190)
+$script:IncludePhoneCheck.Size=[Drawing.Size]::new(195,24)
 $policyGroup.Controls.Add($script:IncludePhoneCheck)
 
 $script:IncludeQueuesCheck=New-Object Windows.Forms.CheckBox
 $script:IncludeQueuesCheck.Text="Include selected Call Queues"
 $script:IncludeQueuesCheck.Checked=$true
-$script:IncludeQueuesCheck.Location=[Drawing.Point]::new(845,166)
-$script:IncludeQueuesCheck.Size=[Drawing.Size]::new(220,24)
+$script:IncludeQueuesCheck.AutoSize=$false
+$script:IncludeQueuesCheck.Font=[Drawing.Font]::new("Segoe UI",9)
+$script:IncludeQueuesCheck.Location=[Drawing.Point]::new(220,190)
+$script:IncludeQueuesCheck.Size=[Drawing.Size]::new(250,24)
 $policyGroup.Controls.Add($script:IncludeQueuesCheck)
 
 # Phone assignment card.
@@ -1462,8 +1475,8 @@ function Update-VoiceDashboardLayout {
         $script:TargetUserBox.SetBounds(92,39,$targetBoxWidth,27)
         $script:FetchTargetButton.SetBounds($tw-285,36,120,34)
         $script:RefreshTargetConfigButton.SetBounds($tw-155,36,140,34)
-        $script:TargetInfoLabel.SetBounds(15,73,$tw-30,19)
-        $script:TargetConfigBox.SetBounds(15,94,$tw-30,[Math]::Max(26,$targetGroup.ClientSize.Height-104))
+        $script:TargetInfoLabel.SetBounds(15,72,$tw-30,20)
+        $script:TargetConfigBox.SetBounds(15,96,$tw-30,[Math]::Max(42,$targetGroup.ClientSize.Height-108))
     }
 
     # Policy selectors reflow into two equal columns.
@@ -1475,23 +1488,23 @@ function Update-VoiceDashboardLayout {
             $column=if($i -lt 3){0}else{1}
             $row=if($column -eq 0){$i}else{$i-3}
             $base=if($column -eq 0){15}else{[int]($half+25)}
-            $fieldY=39+($row*34)
-            $labelWidth=185
-            $comboWidth=[Math]::Max(150,$half-205)
+            $fieldY=41+($row*36)
+            $labelWidth=195
+            $comboWidth=[Math]::Max(150,$half-215)
             $script:PolicyLabels[$d.Key].SetBounds($base,$fieldY,$labelWidth,24)
-            $script:PolicyControls[$d.Key].SetBounds($base+$labelWidth,$fieldY-3,$comboWidth,27)
+            $script:PolicyControls[$d.Key].SetBounds($base+$labelWidth,$fieldY-3,$comboWidth,28)
         }
-        $script:EnterpriseVoiceCheck.SetBounds(15,166,300,24)
-        $script:ApplyPoliciesButton.SetBounds(325,161,135,34)
-        $script:ApplyAllButton.SetBounds(470,161,155,34)
-        $script:IncludePhoneCheck.SetBounds(635,166,155,24)
-        $script:IncludeQueuesCheck.SetBounds(800,166,220,24)
+        $script:EnterpriseVoiceCheck.SetBounds(15,154,360,24)
+        $script:IncludePhoneCheck.SetBounds(15,190,195,24)
+        $script:IncludeQueuesCheck.SetBounds(220,190,250,24)
+        $script:ApplyPoliciesButton.SetBounds([Math]::Max(490,$policyWidth-335),184,140,34)
+        $script:ApplyAllButton.SetBounds([Math]::Max(645,$policyWidth-180),184,165,34)
     }
 
     # Phone assignment row.
     $phoneWidth=$phoneGroup.ClientSize.Width
     if($phoneWidth -gt 100){
-        $phoneInputWidth=[Math]::Min(260,[Math]::Max(180,[int]($phoneWidth*0.23)))
+        $phoneInputWidth=[Math]::Min(280,[Math]::Max(190,[int]($phoneWidth*0.22)))
         $script:PhoneNumberBox.SetBounds(110,39,$phoneInputWidth,27)
         $typeX=125+$phoneInputWidth+125
         $script:NumberTypeCombo.SetBounds($typeX,39,150,27)
