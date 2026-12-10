@@ -326,7 +326,7 @@ function New-Label {
     $c=New-Object Windows.Forms.Label
     $c.Text=$Text; $c.Location=[Drawing.Point]::new($X,$Y); $c.Size=[Drawing.Size]::new($Width,$Height)
     $c.ForeColor=$script:C.Text
-    $c.Font=if($Bold){[Drawing.Font]::new("Segoe UI",9,[Drawing.FontStyle]::Bold)}else{[Drawing.Font]::new("Segoe UI",9)}
+    $c.Font=if($Bold){[Drawing.Font]::new("Segoe UI",9.5,[Drawing.FontStyle]::Bold)}else{[Drawing.Font]::new("Segoe UI",9.5)}
     return $c
 }
 function New-TextBox {
@@ -344,7 +344,7 @@ function New-Button {
     $b.Text=$Text; $b.Location=[Drawing.Point]::new($X,$Y); $b.Size=[Drawing.Size]::new($Width,$Height)
     $b.FlatStyle=[Windows.Forms.FlatStyle]::Flat; $b.FlatAppearance.BorderSize=0
     $b.BackColor=if($Color -eq [Drawing.Color]::Empty){$script:C.Blue}else{$Color}
-    $b.ForeColor=[Drawing.Color]::White; $b.Font=[Drawing.Font]::new("Segoe UI",9,[Drawing.FontStyle]::Bold)
+    $b.ForeColor=[Drawing.Color]::White; $b.Font=[Drawing.Font]::new("Segoe UI Semibold",9.5,[Drawing.FontStyle]::Bold)
     $b.Cursor=[Windows.Forms.Cursors]::Hand
     return $b
 }
@@ -1068,7 +1068,9 @@ $tabs=New-Object Windows.Forms.TabControl
 $tabs.Dock=[Windows.Forms.DockStyle]::Fill
 $tabs.Font=[Drawing.Font]::new("Segoe UI Semibold",9,[Drawing.FontStyle]::Bold)
 $tabs.Padding=[Drawing.Point]::new(18,8)
-$tabs.SizeMode=[Windows.Forms.TabSizeMode]::Normal
+$tabs.SizeMode=[Windows.Forms.TabSizeMode]::Fixed
+$tabs.DrawMode=[Windows.Forms.TabDrawMode]::OwnerDrawFixed
+$tabs.ItemSize=[Drawing.Size]::new(190,34)
 $root.Controls.Add($tabs,0,2)
 
 $provisionTab=New-Object Windows.Forms.TabPage
@@ -1088,6 +1090,33 @@ $queueTab.Text="  Call Queue Management  "
 $queueTab.BackColor=$script:C.Background
 $queueTab.Padding=[Windows.Forms.Padding]::Empty
 [void]$tabs.TabPages.Add($queueTab)
+
+# Draw tabs using the active palette so native white tab headers do not
+# clash with the dark dashboard.
+$tabs.Add_DrawItem({
+    param($sender,$e)
+    $selected=($e.Index -eq $sender.SelectedIndex)
+    $backColor=if($selected){$script:C.Accent}else{$script:C.Panel}
+    $textColor=if($selected){[Drawing.Color]::White}else{$script:C.Text}
+    $backgroundBrush=[Drawing.SolidBrush]::new($backColor)
+    $foregroundBrush=[Drawing.SolidBrush]::new($textColor)
+    $format=[Drawing.StringFormat]::new()
+    try {
+        $format.Alignment=[Drawing.StringAlignment]::Center
+        $format.LineAlignment=[Drawing.StringAlignment]::Center
+        $e.Graphics.FillRectangle($backgroundBrush,$e.Bounds)
+        $e.Graphics.DrawString($sender.TabPages[$e.Index].Text.Trim(),$sender.Font,$foregroundBrush,$e.Bounds,$format)
+        if($selected){
+            $pen=[Drawing.Pen]::new($script:C.Accent2,3)
+            try {$e.Graphics.DrawLine($pen,$e.Bounds.Left+18,$e.Bounds.Bottom-2,$e.Bounds.Right-18,$e.Bounds.Bottom-2)}
+            finally {$pen.Dispose()}
+        }
+    } finally {
+        $format.Dispose()
+        $foregroundBrush.Dispose()
+        $backgroundBrush.Dispose()
+    }
+})
 
 # ---------------------------------------------------------------------
 # USER PROVISIONING WORKSPACE
@@ -1143,7 +1172,7 @@ $script:RefreshTargetConfigButton=New-Button "Refresh Config" 415 36 125 34
 $script:RefreshTargetConfigButton.Enabled=$false
 $targetGroup.Controls.Add($script:RefreshTargetConfigButton)
 
-$script:TargetInfoLabel=New-Label "No target user loaded." 15 76 700 19
+$script:TargetInfoLabel=New-Label "No target user loaded." 15 72 700 20
 $script:TargetInfoLabel.ForeColor=$script:C.Muted
 $targetGroup.Controls.Add($script:TargetInfoLabel)
 
@@ -1497,8 +1526,8 @@ function Update-VoiceDashboardLayout {
         $script:EnterpriseVoiceCheck.SetBounds(15,154,360,24)
         $script:IncludePhoneCheck.SetBounds(15,190,195,24)
         $script:IncludeQueuesCheck.SetBounds(220,190,250,24)
-        $script:ApplyPoliciesButton.SetBounds([Math]::Max(490,$policyWidth-335),184,140,34)
-        $script:ApplyAllButton.SetBounds([Math]::Max(645,$policyWidth-180),184,165,34)
+        $script:ApplyPoliciesButton.SetBounds([Math]::Max(490,$policyWidth-345),184,145,34)
+        $script:ApplyAllButton.SetBounds([Math]::Max(645,$policyWidth-185),184,170,34)
     }
 
     # Phone assignment row.
@@ -1513,7 +1542,7 @@ function Update-VoiceDashboardLayout {
         $assignX=$typeX+165
         $script:AssignNumberButton.SetBounds($assignX,36,135,34)
         $script:OpenScannerButton.SetBounds($assignX+145,36,190,34)
-        $script:ReferencePhoneLabel.SetBounds(15,76,$phoneWidth-30,18)
+        $script:ReferencePhoneLabel.SetBounds(15,73,$phoneWidth-30,18)
     }
 
     $logWidth=$logGroup.ClientSize.Width
