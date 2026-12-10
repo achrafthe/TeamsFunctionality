@@ -1105,7 +1105,8 @@ $tabs.Add_DrawItem({
         $format.Alignment=[Drawing.StringAlignment]::Center
         $format.LineAlignment=[Drawing.StringAlignment]::Center
         $e.Graphics.FillRectangle($backgroundBrush,$e.Bounds)
-        $e.Graphics.DrawString($sender.TabPages[$e.Index].Text.Trim(),$sender.Font,$foregroundBrush,$e.Bounds,$format)
+        $tabBounds=[Drawing.RectangleF]::new([single]$e.Bounds.X,[single]$e.Bounds.Y,[single]$e.Bounds.Width,[single]$e.Bounds.Height)
+        $e.Graphics.DrawString($sender.TabPages[$e.Index].Text.Trim(),$sender.Font,$foregroundBrush,$tabBounds,$format)
         if($selected){
             $pen=[Drawing.Pen]::new($script:C.Accent2,3)
             try {$e.Graphics.DrawLine($pen,$e.Bounds.Left+18,$e.Bounds.Bottom-2,$e.Bounds.Right-18,$e.Bounds.Bottom-2)}
