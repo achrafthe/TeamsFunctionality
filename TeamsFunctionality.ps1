@@ -960,6 +960,8 @@ function New-DashboardLayout {
     $layout.Margin=[Windows.Forms.Padding]::Empty
     $layout.Padding=[Windows.Forms.Padding]::new(8)
     $layout.ColumnCount=1
+    $layout.ColumnStyles.Clear()
+    [void]$layout.ColumnStyles.Add([Windows.Forms.ColumnStyle]::new([Windows.Forms.SizeType]::Percent,100))
     $layout.RowCount=$Rows
     $layout.GrowStyle=[Windows.Forms.TableLayoutPanelGrowStyle]::FixedSize
     return $layout
@@ -1086,8 +1088,8 @@ $queueTab.Padding=[Windows.Forms.Padding]::Empty
 $provisionLayout=New-DashboardLayout -Rows 4
 $provisionLayout.RowStyles.Clear()
 [void]$provisionLayout.RowStyles.Add([Windows.Forms.RowStyle]::new([Windows.Forms.SizeType]::Absolute,148))
-[void]$provisionLayout.RowStyles.Add([Windows.Forms.RowStyle]::new([Windows.Forms.SizeType]::Absolute,208))
-[void]$provisionLayout.RowStyles.Add([Windows.Forms.RowStyle]::new([Windows.Forms.SizeType]::Absolute,100))
+[void]$provisionLayout.RowStyles.Add([Windows.Forms.RowStyle]::new([Windows.Forms.SizeType]::Absolute,210))
+[void]$provisionLayout.RowStyles.Add([Windows.Forms.RowStyle]::new([Windows.Forms.SizeType]::Absolute,110))
 [void]$provisionLayout.RowStyles.Add([Windows.Forms.RowStyle]::new([Windows.Forms.SizeType]::Percent,100))
 $provisionTab.Controls.Add($provisionLayout)
 
@@ -1237,7 +1239,7 @@ $logGroup.Controls.Add($script:LogBox)
 $scannerLayout=New-DashboardLayout -Rows 4
 $scannerLayout.RowStyles.Clear()
 [void]$scannerLayout.RowStyles.Add([Windows.Forms.RowStyle]::new([Windows.Forms.SizeType]::Absolute,28))
-[void]$scannerLayout.RowStyles.Add([Windows.Forms.RowStyle]::new([Windows.Forms.SizeType]::Absolute,98))
+[void]$scannerLayout.RowStyles.Add([Windows.Forms.RowStyle]::new([Windows.Forms.SizeType]::Absolute,110))
 [void]$scannerLayout.RowStyles.Add([Windows.Forms.RowStyle]::new([Windows.Forms.SizeType]::Absolute,142))
 [void]$scannerLayout.RowStyles.Add([Windows.Forms.RowStyle]::new([Windows.Forms.SizeType]::Percent,100))
 $scannerTab.Controls.Add($scannerLayout)
@@ -1378,7 +1380,7 @@ $resultsGroup.Controls.Add($script:ScanProgressLabel)
 # ---------------------------------------------------------------------
 $queueLayout=New-DashboardLayout -Rows 2
 $queueLayout.RowStyles.Clear()
-[void]$queueLayout.RowStyles.Add([Windows.Forms.RowStyle]::new([Windows.Forms.SizeType]::Absolute,100))
+[void]$queueLayout.RowStyles.Add([Windows.Forms.RowStyle]::new([Windows.Forms.SizeType]::Absolute,110))
 [void]$queueLayout.RowStyles.Add([Windows.Forms.RowStyle]::new([Windows.Forms.SizeType]::Percent,100))
 $queueTab.Controls.Add($queueLayout)
 
